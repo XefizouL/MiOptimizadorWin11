@@ -3,7 +3,7 @@
     Prueba completa de MiOptimizadorWin11.exe en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
-    Simula, aplica el perfil Seguro y lo revierte. Después de cada paso mira cómo ha quedado Windows desde fuera, con
+    Recorre el menú, simula, aplica el perfil Seguro y lo revierte. Después de cada paso mira cómo ha quedado Windows desde fuera, con
     PowerShell, sin fiarse de lo que diga el programa.
 
     Cambia Windows de verdad, así que solo funciona dentro de una máquina virtual. Si es tuya, crea antes un punto de
@@ -101,9 +101,10 @@ function Explicar-Diferencias([string[]] $Cuales, [hashtable] $Antes, [hashtable
 
 function Leer-Puntos { Get-ComputerRestorePoint | Where-Object Description -eq 'Antes de MiOptimizadorWin11' }
 
-function Usar-Programa([string] $Opcion) {
-    Write-Host "`n########## MiOptimizadorWin11.exe $Opcion" -ForegroundColor Cyan
-    $lineas = & $Exe $Opcion
+# Sin opción se abre el menú, y las teclas son lo que escribiría una persona.
+function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
+    Write-Host "`n########## MiOptimizadorWin11.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
+    $lineas = if ($Opcion) { & $Exe $Opcion } else { $Teclas | & $Exe }
     $codigo = $LASTEXITCODE
     $lineas | Out-Host
     [pscustomobject]@{ Codigo = $codigo; Texto = $lineas -join "`n" }
@@ -172,7 +173,20 @@ $comienzo = Get-Date
 $antes = Leer-Windows
 Write-Host "Servicio de telemetría (DiagTrack): $diagTrack. Cosas apuntadas para comparar: $($antes.Count)"
 
-# ---------- 1. Simular ----------
+# ---------- 1. El menú, con la simulación encendida ----------
+
+# S enciende la simulación. Después, cada opción con su Intro para continuar. Al quedarse sin teclas, el programa contesta
+# que no a lo que pregunte y se cierra.
+$menu = Usar-Programa -Teclas 'S', 'M1', '', 'V', '', 'P', '0', '', 'R', '', '2'
+$diferencias = @(Comparar-Fotos $antes (Leer-Windows))
+$partes = 'SE ABREN SOLAS AL ENCENDER', 'Seguridad del dispositivo', 'Solo OverlayTestMode = 5', 'No hay nada que revertir',
+    'PERFIL GAMING', 'pero no se ha escrito nada'
+$faltan = @($partes | Where-Object { $menu.Texto -notmatch $_ })
+Comprobar-Que 'El menú funciona de principio a fin' ($menu.Codigo -eq 0 -and $faltan.Count -eq 0) (
+    "código $($menu.Codigo)" + $(if ($faltan) { '; no aparece: ' + ($faltan -join ', ') }))
+Comprobar-Que 'El menú no cambia nada con la simulación encendida' ($diferencias.Count -eq 0) ($diferencias -join '; ')
+
+# ---------- 2. Simular ----------
 
 $simular = Usar-Programa '--simular'
 $diferencias = @(Comparar-Fotos $antes (Leer-Windows))
@@ -181,7 +195,7 @@ Comprobar-Que '--simular no cambia nada' ($diferencias.Count -eq 0) ($diferencia
 Comprobar-Que '--simular no crea ni respaldo ni punto de restauración' (
     -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes)
 
-# ---------- 2. Aplicar el perfil Seguro ----------
+# ---------- 3. Aplicar el perfil Seguro ----------
 
 $inicio = Get-Date
 $aplicar = Usar-Programa '--aplicar-seguro'
@@ -217,7 +231,7 @@ if ($proteccion.State -eq 'Running') {
 }
 Comprobar-Windows $funcionaba 'con el perfil aplicado'
 
-# ---------- 3. Revertir ----------
+# ---------- 4. Revertir ----------
 
 $revertir = Usar-Programa '--revertir'
 Comprobar-Que '--revertir termina bien' ($revertir.Codigo -eq 0) "código $($revertir.Codigo)"
