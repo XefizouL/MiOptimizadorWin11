@@ -9,6 +9,8 @@ internal static class Modulo2Bloatware
     private const string Explorador = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
     private const string Copilot = @"Software\Policies\Microsoft\Windows\WindowsCopilot";
     private const string Ia = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+    private const string Widgets = @"SOFTWARE\Policies\Microsoft\Dsh";
+    private const string WidgetsPermitidos = "AllowNewsAndInterests";
 
     private const string ObtenerAyuda = "Microsoft.GetHelp";
 
@@ -72,10 +74,14 @@ internal static class Modulo2Bloatware
         {
             Modulo = 2,
             Titulo = "Desactivar los Widgets",
-            Explicacion = "Quita el panel de noticias y el tiempo de la barra de tareas. Las versiones nuevas de Windows protegen este ajuste: si falla, apágalos tú en Configuración > Personalización > Barra de tareas.",
+            Explicacion = "Quita el panel de noticias y el tiempo de la barra de tareas.",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
-            Cambios = [Hacer.EnEquipo(@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)],
+            Bloqueo = _ => WindowsProtegeLosWidgets()
+                ? "Windows no deja que otros programas lo cambien (protección UCPD). Apágalos tú en Configuración > " +
+                    "Personalización > Barra de tareas"
+                : null,
+            Cambios = [Hacer.EnEquipo(Widgets, WidgetsPermitidos, 0)],
         },
         new Ajuste
         {
@@ -123,6 +129,14 @@ internal static class Modulo2Bloatware
             Cambios = [new CambioServicio("WSAIFabricSvc")],
         },
     ];
+
+    /// <summary>
+    /// UCPD es un controlador de Windows que protege algunos ajustes. Se mira antes de intentarlo porque deja crear la
+    /// carpeta del Registro, pero no escribir el valor ni borrarla después: se quedaría ahí, vacía, para siempre.
+    /// </summary>
+    private static bool WindowsProtegeLosWidgets() =>
+        Plataforma.Servicios.Leer("UCPD") is { EnMarcha: true }
+        && Plataforma.Registro.Leer(false, Widgets, WidgetsPermitidos)?.Dato is not 0;
 
     public static List<Accion> Limpiezas()
     {

@@ -121,7 +121,11 @@ internal static class Reversion
         {
             fallo = e;
         }
-        if (cambio.EstaRestaurado(cambio.Capturar(), original)) return;
+        if (cambio.EstaRestaurado(cambio.Capturar(), original))
+        {
+            if (fallo is not null) Bitacora.Escribir($"Aviso en {cambio.Ubicacion}: {fallo.Message}");
+            return;
+        }
         throw fallo ?? new InvalidOperationException("Windows no ha dejado devolverlo a su valor original");
     }
 

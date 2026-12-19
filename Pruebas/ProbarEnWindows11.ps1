@@ -81,8 +81,18 @@ function Leer-Windows {
     $foto
 }
 
+# Windows cambia algunos servicios por su cuenta, por ejemplo mientras se actualiza, y anota quién ha sido en el evento
+# 7040. Lo que solo ha cambiado su propia cuenta (SYSTEM) no es cosa del programa.
+function Leer-CambiosDeWindows {
+    $eventos = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7040; StartTime = $comienzo } -ErrorAction SilentlyContinue)
+    $deOtros = @($eventos | Where-Object { $_.UserId.Value -ne 'S-1-5-18' } | ForEach-Object { "servicio:$($_.Properties[3].Value)" })
+    $eventos | ForEach-Object { "servicio:$($_.Properties[3].Value)" } | Where-Object { $deOtros -notcontains $_ } | Sort-Object -Unique
+}
+
 function Comparar-Fotos([hashtable] $Antes, [hashtable] $Ahora) {
-    @($Antes.Keys) + @($Ahora.Keys) | Sort-Object -Unique | Where-Object { $Antes[$_] -cne $Ahora[$_] }
+    $deWindows = @(Leer-CambiosDeWindows)
+    @($Antes.Keys) + @($Ahora.Keys) | Sort-Object -Unique |
+        Where-Object { $Antes[$_] -cne $Ahora[$_] -and $deWindows -notcontains $_ }
 }
 
 function Explicar-Diferencias([string[]] $Cuales, [hashtable] $Antes, [hashtable] $Ahora) {
@@ -138,6 +148,14 @@ function Comprobar-Windows([hashtable] $Antes, [string] $Cuando) {
 
 # ---------- Cómo está la máquina antes de empezar ----------
 
+# GitHub trae apagado lo que un Windows 11 normal trae encendido: así la prueba puede apagarlo y devolverlo.
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    Set-Service DiagTrack -StartupType Automatic
+    Start-Service DiagTrack
+    '\Microsoft\Windows\Application Experience\', '\Microsoft\Windows\Customer Experience Improvement Program\',
+    '\Microsoft\Windows\DiskDiagnostic\' | ForEach-Object { Get-ScheduledTask -TaskPath $_ } | Enable-ScheduledTask | Out-Null
+}
+
 $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 $proteccion = Get-CimInstance Win32_SystemDriver -Filter "Name='UCPD'"
 Write-Host "Windows: $($version.EditionID) $($version.DisplayVersion), compilación $($version.CurrentBuildNumber).$($version.UBR)"
@@ -150,7 +168,9 @@ foreach ($que in $funcionaba.Keys | Sort-Object) {
 }
 $diagTrack = (Get-Service DiagTrack).Status
 $puntosAntes = @(Leer-Puntos).Count
+$comienzo = Get-Date
 $antes = Leer-Windows
+Write-Host "Servicio de telemetría (DiagTrack): $diagTrack. Cosas apuntadas para comparar: $($antes.Count)"
 
 # ---------- 1. Simular ----------
 
@@ -177,8 +197,11 @@ $hayRespaldo = Test-Path $respaldo
 Comprobar-Que 'El respaldo está en ProgramData' $hayRespaldo $respaldo
 $guardado = if ($hayRespaldo) { @((Get-Content $respaldo -Raw -Encoding UTF8 | ConvertFrom-Json).Entradas) } else { @() }
 $sinGuardar = @($cambiado | Where-Object { $_ -notlike 'clave:*' -and $guardado.Id -notcontains $_ })
-Comprobar-Que 'Todo lo que ha cambiado estaba antes en el respaldo' ($cambiado.Count -gt 0 -and $sinGuardar.Count -eq 0) (
-    "cambios: $(@($cambiado -notlike 'clave:*').Count)" + $(if ($sinGuardar) { '; sin guardar: ' + (Explicar-Diferencias $sinGuardar $antes $aplicado) }))
+$cuantos = 'registro', 'servicio', 'tarea' | ForEach-Object { @($cambiado -like "${_}:*").Count }
+Comprobar-Que 'Cambia de verdad el Registro, los servicios y las tareas' ($cuantos -notcontains 0) (
+    "valores del Registro: $($cuantos[0]), servicios: $($cuantos[1]), tareas: $($cuantos[2])")
+Comprobar-Que 'Todo lo que ha cambiado estaba antes en el respaldo' ($sinGuardar.Count -eq 0) (
+    Explicar-Diferencias $sinGuardar $antes $aplicado)
 Comprobar-Que 'El servicio de telemetría está parado y deshabilitado' (
     (Get-Service DiagTrack).Status -eq 'Stopped' -and $aplicado['servicio:DiagTrack'] -like 'inicio 4,*')
 
@@ -188,6 +211,10 @@ $sinAvisar = @($protegido | Where-Object { $aplicar.Texto -notmatch "\[X\].*$([r
 Comprobar-Que 'Avisa de lo que Windows no deja cambiar y sigue con lo demás' (
     $sinAvisar.Count -eq 0 -and ($aplicar.Codigo -eq 3) -eq ($protegido.Count -gt 0)) (
     "protegido: $(if ($protegido) { @($protegido | ForEach-Object { ($_.Id -split '\|')[-1] }) -join ', ' } else { 'nada' })")
+if ($proteccion.State -eq 'Running') {
+    Comprobar-Que 'Explica que Windows protege los Widgets, sin intentarlo' (
+        $aplicar.Texto -match 'Desactivar los Widgets: Windows no deja' -and $aplicar.Texto -notmatch 'AllowNewsAndInterests')
+}
 Comprobar-Windows $funcionaba 'con el perfil aplicado'
 
 # ---------- 3. Revertir ----------
@@ -211,5 +238,7 @@ Comprobar-Windows $funcionaba 'después de revertir'
 $fallos = @($resumen -like '`[MAL]*').Count
 Write-Host "`n########## RESUMEN" -ForegroundColor Cyan
 $resumen | ForEach-Object { Write-Host $_ }
+$deWindows = @(Leer-CambiosDeWindows) -replace '^servicio:'
+if ($deWindows) { Write-Host "Servicios que ha cambiado Windows por su cuenta mientras tanto: $($deWindows -join ', ')" }
 Write-Host $(if ($fallos) { "`nHAN FALLADO $fallos DE $($resumen.Count) COMPROBACIONES" } else { "`nTODO BIEN: $($resumen.Count) comprobaciones" })
 exit ([int]($fallos -gt 0))

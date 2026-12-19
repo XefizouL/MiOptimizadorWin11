@@ -67,9 +67,9 @@ los servicios `CDPSvc` y `CDPUserSvc` ni la configuración de arranque (`bcdedit
 
 ## Avisos importantes
 
-- **Widgets y búsqueda:** las versiones recientes de Windows protegen algunos ajustes con un controlador llamado UCPD y
-  no dejan que otros programas los cambien. Si te pasa, verás una línea roja y el resto seguirá funcionando. Los Widgets
-  se apagan a mano en **Configuración > Personalización > Barra de tareas**.
+- **Widgets:** las versiones recientes de Windows los protegen con un controlador llamado UCPD y no dejan que otros
+  programas los apaguen. El programa lo comprueba, te lo dice y sigue con lo demás. Se apagan a mano en **Configuración >
+  Personalización > Barra de tareas**. Si Windows protege algún otro ajuste, verás una línea roja con el motivo.
 - **Logros de Xbox:** al apagar el servicio de telemetría `DiagTrack`, algunos juegos de Xbox para PC pueden dejar de
   anotar logros. Si juegas a ellos, pulsa `R` para volver a encenderlo.
 - **Próxima versión de Windows:** una de las tareas de telemetría comprueba si tu equipo puede recibirla. Sin ella,
@@ -101,7 +101,10 @@ Todo el código está aquí y puedes leerlo. El `.exe` no lo sube nadie a mano: 
 mismo código, y cada compilación queda a la vista en la pestaña Actions. El programa no se conecta a Internet ni envía
 datos.
 
-Antes de publicar el `.exe`, GitHub pasa las pruebas automáticas: la mayoría sobre un Windows 11 simulado en memoria, y
-otras que aplican los ajustes en una máquina virtual desechable, los revierten y comprueban que todo queda como estaba.
+En cada compilación, GitHub pasa las pruebas automáticas: la mayoría sobre un Windows 11 simulado en memoria. Después
+prueba el `.exe` terminado en un Windows 11 de verdad, en una máquina que se destruye al acabar: simula, aplica el perfil
+Seguro, lo revierte y comprueba desde fuera que el Registro, los servicios y las tareas quedan como estaban.
+
+Puedes hacer esa misma prueba en tu propia máquina virtual con `Pruebas/ProbarEnWindows11.ps1`.
 
 Para compilarlo tú no hace falta instalar nada: haz un *fork* y GitHub Actions lo compila solo.

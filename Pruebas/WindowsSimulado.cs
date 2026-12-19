@@ -19,7 +19,10 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
     /// <summary>Todo lo que el programa ha cambiado, en orden.</summary>
     public List<string> Sucesos { get; } = [];
 
-    /// <summary>Valores que Windows protege (UCPD): escribirlos da error y borrarlos no hace nada, sin avisar.</summary>
+    /// <summary>
+    /// Valores que Windows protege (UCPD): escribirlos da error, borrarlos no hace nada, sin avisar, y su carpeta se puede
+    /// crear pero ya no se puede borrar. Comprobado en un Windows 11 25H2.
+    /// </summary>
     public HashSet<string> Protegidos { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Se llama justo antes de cada cambio.</summary>
@@ -93,6 +96,8 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
             || _claves.Any(c => c.StartsWith(completa + @"\", StringComparison.OrdinalIgnoreCase));
         if (tieneAlgo) return false;
         Anotar("borrar clave " + completa);
+        if (Protegidos.Any(v => v.StartsWith(completa + "|", StringComparison.OrdinalIgnoreCase)))
+            throw new UnauthorizedAccessException("Acceso denegado");
         _claves.Remove(completa);
         return true;
     }

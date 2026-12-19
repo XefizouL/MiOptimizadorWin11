@@ -62,12 +62,26 @@ public sealed class PruebasLineaDeComandos : PruebaSimulada
     [Fact]
     public void Lo_que_Windows_protege_se_avisa_y_no_estorba_al_revertir()
     {
-        Windows.Protegidos.Add($"{Dsh}|AllowNewsAndInterests");
         Windows.Protegidos.Add($"{Buscador}|IsDynamicSearchBoxEnabled");
         List<string> antes = Windows.Foto();
 
         Assert.Equal(Resultado.ConAvisos, LineaDeComandos.Ejecutar(["--aplicar-seguro"], DeMesa));
         Assert.Equal(0, Windows.Valor(Avanzado, "ShowCopilotButton")); // El resto se ha aplicado igualmente.
+
+        Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--revertir"], DeMesa));
+        Assert.Equal(antes, Windows.Foto());
+    }
+
+    [Fact]
+    public void Si_Windows_protege_los_Widgets_no_lo_intenta_y_hace_lo_demas()
+    {
+        Windows.PonerServicio("UCPD", new EstadoServicio(Inicio: 1, Retrasado: false, EnMarcha: true));
+        Windows.Protegidos.Add($"{Dsh}|AllowNewsAndInterests");
+        List<string> antes = Windows.Foto();
+
+        Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--aplicar-seguro"], DeMesa));
+        Assert.DoesNotContain(Windows.Sucesos, suceso => suceso.Contains(Dsh));
+        Assert.Equal(0, Windows.Valor(Avanzado, "ShowCopilotButton"));
 
         Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--revertir"], DeMesa));
         Assert.Equal(antes, Windows.Foto());
