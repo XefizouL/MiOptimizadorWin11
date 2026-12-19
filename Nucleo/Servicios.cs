@@ -41,6 +41,8 @@ internal sealed class ServiciosDeWindows : IServicios
                 Nativo.ControlService(servicio, Nativo.SERVICE_CONTROL_STOP, out _);
                 for (int intento = 0; intento < 40 && LeerEstado(servicio) != Nativo.SERVICE_STOPPED; intento++)
                     Thread.Sleep(250);
+                if (LeerEstado(servicio) != Nativo.SERVICE_STOPPED)
+                    Bitacora.Escribir($"{nombre} sigue en marcha: se parará al reiniciar.");
             });
         }
         catch (Win32Exception e)
@@ -53,7 +55,10 @@ internal sealed class ServiciosDeWindows : IServicios
     {
         try
         {
-            ConServicio(nombre, Nativo.SERVICE_START, servicio => Nativo.StartServiceW(servicio, 0, IntPtr.Zero));
+            ConServicio(nombre, Nativo.SERVICE_START, servicio =>
+            {
+                if (!Nativo.StartServiceW(servicio, 0, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+            });
         }
         catch (Win32Exception e)
         {

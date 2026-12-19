@@ -48,7 +48,7 @@ internal static class Motor
 
         MostrarVistaPrevia(listos, limpiezas);
         List<Pendiente> pendientes = listos.SelectMany(a => a.Pendientes).ToList();
-        string total = $"{pendientes.Count} cambios y {limpiezas.Count} limpiezas";
+        string total = $"{Contar(pendientes.Count, "cambio")} y {Contar(limpiezas.Count, "limpieza")}";
         Consola.Linea();
 
         if (Simulacion)
@@ -95,8 +95,8 @@ internal static class Motor
         fallidos += HacerLimpiezas(limpiezas, respaldo);
 
         Consola.Linea();
-        Consola.Bien($"Terminado: {hechos} cambios aplicados y comprobados" +
-            (fallidos > 0 ? $", {fallidos} cosas no se han podido hacer (el motivo está arriba)." : "."));
+        Consola.Bien($"Terminado. Cambios aplicados y comprobados: {hechos}.");
+        if (fallidos > 0) Consola.Aviso($"No se ha podido hacer: {fallidos}. El motivo de cada cosa está arriba, en rojo.");
         if (hechos > 0)
         {
             Consola.Parrafo($"El estado de antes está en {Rutas.ArchivoRespaldo}. No lo borres: hace falta para revertir.");
@@ -106,6 +106,8 @@ internal static class Motor
         Bitacora.Escribir($"Terminado: {hechos} aplicados, {fallidos} fallidos.");
         return fallidos > 0 ? Resultado.ConAvisos : Resultado.Correcto;
     }
+
+    private static string Contar(int cuantos, string que) => cuantos == 1 ? $"1 {que}" : $"{cuantos} {que}s";
 
     /// <summary>Aplica los cambios uno a uno. Si uno falla, sigue con los demás. El respaldo ya debe estar guardado.</summary>
     public static (int Hechos, int Fallidos) Aplicar(IReadOnlyList<Pendiente> pendientes)

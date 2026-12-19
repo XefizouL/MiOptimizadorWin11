@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   compilar:
-    # Ojo: windows-latest es Windows Server, no Windows 11. Lo que solo existe en Windows 11 se prueba simulado.
+    # Ojo: windows-latest es Windows Server, no Windows 11. Aquí, lo que solo existe en Windows 11 se prueba simulado.
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -56,3 +56,23 @@ jobs:
           name: MiOptimizadorWin11
           path: ./publish/MiOptimizadorWin11.exe
           if-no-files-found: error
+
+  probar-en-windows-11:
+    # Un Windows 11 de verdad que GitHub destruye al terminar. Su procesador es ARM: Windows traduce el .exe sobre la marcha.
+    needs: compilar
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Descargar el .exe recién compilado
+        uses: actions/download-artifact@v4
+        with:
+          name: MiOptimizadorWin11
+          path: descarga
+
+      - name: Simular, aplicar el perfil Seguro y revertir
+        shell: powershell
+        run: ./Pruebas/ProbarEnWindows11.ps1 -Exe ./descarga/MiOptimizadorWin11.exe

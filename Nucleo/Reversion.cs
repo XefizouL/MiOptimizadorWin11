@@ -45,7 +45,7 @@ internal static class Reversion
             Consola.Aviso("SIMULACIÓN: no se ha escrito nada. Pulsa S en el menú para apagarla y repite.");
             return Resultado.Correcto;
         }
-        if (!Consola.Confirmar($"¿Devuelvo estos {respaldo.Entradas.Count} ajustes a como estaban?", sinNadie: true))
+        if (!Consola.Confirmar($"¿Devuelvo a su estado original los ajustes guardados ({respaldo.Entradas.Count})?", sinNadie: true))
         {
             Consola.Linea("  No se ha cambiado nada.");
             return Resultado.NoSeHaHecho;
@@ -58,13 +58,13 @@ internal static class Reversion
         Bitacora.Escribir($"Reversión terminada: {restaurados} restaurados, {pendientes} pendientes.");
         if (pendientes > 0)
         {
-            Consola.Aviso($"{restaurados} ajustes han vuelto a su estado original, pero {pendientes} siguen pendientes. " +
+            Consola.Aviso($"Ajustes devueltos a su estado original: {restaurados}. Siguen pendientes: {pendientes}. " +
                 $"El motivo de cada uno está arriba, y su valor original sigue guardado en {Rutas.ArchivoRespaldo}.");
             Consola.Parrafo("Si es Windows quien no deja cambiarlo y se creó el punto de restauración «Antes de " +
                 "MiOptimizadorWin11», puedes volver a él: busca «Recuperación» en Inicio > Abrir Restaurar sistema.");
             return Resultado.ConAvisos;
         }
-        Consola.Bien($"Los {restaurados} ajustes han vuelto a su estado original, comprobados uno a uno.");
+        Consola.Bien($"Ajustes devueltos a su estado original y comprobados uno a uno: {restaurados}.");
         Consola.Parrafo("Reinicia el equipo para que todo haga efecto.");
         return Resultado.Correcto;
     }
