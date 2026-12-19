@@ -16,7 +16,11 @@
 param([Parameter(Mandatory)] [string] $Exe)
 
 $ErrorActionPreference = 'Stop'
-try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { } # En una sesión remota no hay ventana.
+try {
+    # Sin esto se pierden los acentos, y PowerShell cuela una marca invisible delante de la primera tecla que se envía.
+    [Console]::OutputEncoding = [Console]::InputEncoding = New-Object Text.UTF8Encoding $false
+}
+catch { } # En una sesión remota no hay ventana.
 
 $datos = Join-Path $env:ProgramData 'MiOptimizadorWin11'
 $respaldo = Join-Path $datos 'backup_original.json'

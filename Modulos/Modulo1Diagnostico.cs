@@ -85,8 +85,8 @@ internal static class Modulo1Diagnostico
         }
 
         int procesos = conWebView2.Sum(app => app.CuantosWebView2);
-        Consola.Linea($"  {procesos} procesos, {Megas(conWebView2.Sum(app => app.BytesWebView2))} MB en total, " +
-            $"repartidos entre {conWebView2.Count} apps:");
+        Consola.Linea($"  En total: {procesos} procesos y {Megas(conWebView2.Sum(app => app.BytesWebView2))} MB. " +
+            $"Apps que lo usan: {conWebView2.Count}");
         foreach (GrupoApp app in conWebView2.Take(cuantas))
             Consola.Linea($"  {Megas(app.BytesWebView2),9} MB  {app.CuantosWebView2,3} procesos  {app.NombreVisible()}");
     }
