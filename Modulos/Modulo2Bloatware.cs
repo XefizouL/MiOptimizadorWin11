@@ -1,0 +1,155 @@
+using MiOptimizadorWin11.Nucleo;
+
+namespace MiOptimizadorWin11.Modulos;
+
+/// <summary>Módulo 2: apps sobrantes, publicidad e inteligencia artificial opcional.</summary>
+internal static class Modulo2Bloatware
+{
+    private const string Publicidad = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    private const string Explorador = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+    private const string Copilot = @"Software\Policies\Microsoft\Windows\WindowsCopilot";
+    private const string Ia = @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI";
+
+    private const string ObtenerAyuda = "Microsoft.GetHelp";
+
+    private static readonly string[] AppsSobrantes =
+    [
+        "Microsoft.BingNews",
+        "Microsoft.BingWeather",
+        "Microsoft.Getstarted",
+        "Microsoft.MicrosoftSolitaireCollection",
+        "Microsoft.People",
+        "Microsoft.WindowsFeedbackHub",
+    ];
+
+    /// <summary>Anuncios, consejos y apps patrocinadas que Windows muestra o instala por su cuenta.</summary>
+    private static readonly string[] ValoresDePublicidad =
+    [
+        "SilentInstalledAppsEnabled",
+        "PreInstalledAppsEnabled",
+        "OemPreInstalledAppsEnabled",
+        "SystemPaneSuggestionsEnabled",
+        "SoftLandingEnabled",
+        "SubscribedContent-310093Enabled",
+        "SubscribedContent-338388Enabled",
+        "SubscribedContent-338389Enabled",
+        "SubscribedContent-338393Enabled",
+        "SubscribedContent-353694Enabled",
+        "SubscribedContent-353696Enabled",
+        "SubscribedContent-353698Enabled",
+    ];
+
+    public static List<Ajuste> Ajustes() =>
+    [
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Quitar publicidad y sugerencias",
+            Explicacion = "Windows deja de instalar apps patrocinadas por su cuenta y de poner anuncios y consejos en Inicio, Configuración y el Explorador.",
+            Perfiles = Perfil.Ambos,
+            Cambios =
+            [
+                .. ValoresDePublicidad.Select(nombre => Hacer.EnUsuario(Publicidad, nombre, 0)),
+                Hacer.EnUsuario(Explorador, "ShowSyncProviderNotifications", 0),
+                Hacer.EnUsuario(Explorador, "Start_IrisRecommendations", 0), // apps anunciadas en «Recomendado»
+            ],
+        },
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Desactivar el Copilot integrado en Windows",
+            Explicacion = "Quita el botón y el panel antiguos. La app nueva de Copilot no hace caso a esta opción: se desinstala en Configuración > Aplicaciones.",
+            Perfiles = Perfil.Ambos,
+            Reinicio = true,
+            Cambios =
+            [
+                Hacer.EnEquipo(Copilot, "TurnOffWindowsCopilot", 1),
+                Hacer.EnUsuario(Copilot, "TurnOffWindowsCopilot", 1),
+                Hacer.EnUsuario(Explorador, "ShowCopilotButton", 0),
+            ],
+        },
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Desactivar los Widgets",
+            Explicacion = "Quita el panel de noticias y el tiempo de la barra de tareas. Las versiones nuevas de Windows protegen este ajuste: si falla, apágalos tú en Configuración > Personalización > Barra de tareas.",
+            Perfiles = Perfil.Ambos,
+            Reinicio = true,
+            Cambios = [Hacer.EnEquipo(@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)],
+        },
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Quitar la búsqueda web de Bing en Inicio",
+            Explicacion = "Inicio busca solo en tu equipo y sin imágenes del día. A cambio, el Explorador de archivos deja de recordar lo que buscaste.",
+            Perfiles = Perfil.Ambos,
+            Reinicio = true,
+            Cambios =
+            [
+                Hacer.EnUsuario(@"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1),
+                Hacer.EnUsuario(@"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", 0),
+                // Las versiones nuevas de Windows protegen el valor anterior. Esta es la norma oficial que hace lo mismo
+                // (Microsoft la admite en Pro, Enterprise y Education).
+                Hacer.EnEquipo(@"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "EnableDynamicContentInWSB", 0),
+            ],
+        },
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Desactivar Recall",
+            Explicacion = "Windows deja de hacer capturas de tu pantalla para buscarlas después.",
+            Perfiles = Perfil.Ambos,
+            Reinicio = true,
+            Bloqueo = equipo => equipo.RecallActivado ? null : "no está activado en este equipo",
+            Pregunta = _ => "Recall guarda capturas de tu pantalla para que puedas buscarlas luego (solo funciona en equipos " +
+                "Copilot+). Al desactivarlo, Windows borra las capturas guardadas y eso NO se puede recuperar. También " +
+                "desinstala Recall: la opción R vuelve a permitirlo, pero tendrías que activarlo tú en «Activar o " +
+                "desactivar las características de Windows».",
+            Cambios =
+            [
+                Hacer.EnEquipo(Ia, "AllowRecallEnablement", 0),
+                Hacer.EnEquipo(Ia, "DisableAIDataAnalysis", 1),
+            ],
+        },
+        new Ajuste
+        {
+            Modulo = 2,
+            Titulo = "Desactivar el servicio de IA local (WSAIFabricSvc)",
+            Explicacion = "Windows deja de tener preparada la inteligencia artificial que funciona dentro del equipo.",
+            Perfiles = Perfil.Ambos,
+            Reinicio = true,
+            Pregunta = _ => "Este servicio prepara la inteligencia artificial que funciona sin Internet. Sin él pueden fallar " +
+                "algunas funciones de IA de Windows y de sus apps. En muchos equipos apenas gasta memoria.",
+            Cambios = [new CambioServicio("WSAIFabricSvc")],
+        },
+    ];
+
+    public static List<Accion> Limpiezas()
+    {
+        // Se consulta una sola vez, y solo cuando se prepara la vista previa.
+        var instaladas = new Lazy<List<AppInstalada>>(() => AppsWindows.Buscar([.. AppsSobrantes, ObtenerAyuda]));
+        return
+        [
+            Quitar("Quitar apps sobrantes", instaladas, app => app.Nombre != ObtenerAyuda,
+                "Noticias, El Tiempo, Sugerencias, Solitario, Contactos y Centro de opiniones (las que tengas). " +
+                "Se quitan de tu cuenta y de las que se creen después. La opción R no las devuelve: tendrías que " +
+                "instalarlas otra vez desde Microsoft Store."),
+            Quitar("Quitar la app Obtener ayuda", instaladas, app => app.Nombre == ObtenerAyuda,
+                "OJO: los solucionadores de problemas de Windows 11 usan esta app. Si la quitas, algunos pueden dejar " +
+                "de abrirse. Si dudas, contesta N."),
+        ];
+    }
+
+    private static Accion Quitar(string titulo, Lazy<List<AppInstalada>> instaladas, Func<AppInstalada, bool> elegir, string pregunta)
+    {
+        List<AppInstalada> Elegidas() => instaladas.Value.Where(app => elegir(app) && !app.Protegida).ToList();
+        return new Accion
+        {
+            Titulo = titulo,
+            Pregunta = pregunta,
+            SinVueltaAtras = true,
+            Preparar = () => AppsWindows.Nombres(Elegidas()),
+            Ejecutar = () => AppsWindows.Quitar(Elegidas()),
+        };
+    }
+}

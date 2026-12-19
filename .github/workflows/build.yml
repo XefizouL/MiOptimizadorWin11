@@ -1,0 +1,58 @@
+name: Compilar MiOptimizadorWin11
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    # Ojo: windows-latest es Windows Server, no Windows 11. Lo que solo existe en Windows 11 se prueba simulado.
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # Casi todas usan un Windows 11 simulado en memoria. Las de «PruebasEnMaquinaReal» aplican los ajustes en esta
+      # máquina desechable, los revierten y comprueban que todo queda igual. Si algo falla, no hay .exe.
+      - name: Pasar las pruebas automáticas
+        run: dotnet test Pruebas -c Release --logger "console;verbosity=normal"
+
+      - name: Compilar un único .exe portable
+        run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ./publish
+
+      - name: Probar el .exe solo, en una carpeta vacía
+        run: |
+          $archivos = @(Get-ChildItem ./publish)
+          if ($archivos.Count -ne 1) { throw "Debería salir un solo archivo y han salido: $($archivos.Name -join ', ')" }
+
+          $carpeta = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'descarga')
+          Copy-Item ./publish/MiOptimizadorWin11.exe $carpeta
+          $exe = Join-Path $carpeta 'MiOptimizadorWin11.exe'
+
+          & $exe --estado
+          if ($LASTEXITCODE -ne 0) { throw "--estado ha terminado con el código $LASTEXITCODE" }
+          & $exe --simular
+          if ($LASTEXITCODE -ne 0) { throw "--simular ha terminado con el código $LASTEXITCODE" }
+          & $exe --aplicar-seguro
+          if ($LASTEXITCODE -ne 1) { throw "Esto no es Windows 11: debería negarse y ha terminado con el código $LASTEXITCODE" }
+          if (Test-Path "$env:ProgramData/MiOptimizadorWin11/backup_original.json") { throw 'Ha guardado un respaldo sin cambiar nada' }
+          exit 0
+
+      - name: Guardar el .exe para descargarlo
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiOptimizadorWin11
+          path: ./publish/MiOptimizadorWin11.exe
+          if-no-files-found: error

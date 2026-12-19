@@ -1,0 +1,27 @@
+# Lo que genera .NET al compilar
+bin/
+obj/
+publish/
+TestResults/
+
+# El .exe descargado de GitHub Actions
+dist-ci/
+*.zip
+
+# Archivos que crea el programa al usarlo
+backup_original.json
+backup_revertido_*.json
+optimizador_log.txt
+
+# Editores y archivos temporales
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.tmp
+*.log
+tmp/
+temp/
+Thumbs.db
+desktop.ini
