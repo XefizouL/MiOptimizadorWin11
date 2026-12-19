@@ -3,17 +3,25 @@
     Prueba completa de MiOptimizadorWin11.exe en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
-    Recorre el menú, simula, aplica el perfil Seguro y lo revierte. Después de cada paso mira cómo ha quedado Windows desde fuera, con
-    PowerShell, sin fiarse de lo que diga el programa.
+    Recorre el menú, simula, y después aplica y revierte los dos perfiles: el Seguro, y el Gaming contestando que sí a todo,
+    también a quitar apps y a borrar temporales. Tras cada paso mira cómo ha quedado Windows desde fuera, con PowerShell, sin
+    fiarse de lo que diga el programa, y comprueba que lo importante sigue funcionando.
 
     Cambia Windows de verdad, así que solo funciona dentro de una máquina virtual. Si es tuya, crea antes un punto de
     control en Hyper-V para poder volver atrás. Dentro de la máquina virtual, abre PowerShell como administrador y escribe:
 
-        powershell -ExecutionPolicy Bypass -File .\ProbarEnWindows11.ps1 -Exe .\MiOptimizadorWin11.exe
+        powershell -ExecutionPolicy Bypass -File .\ProbarEnWindows11.ps1 -Exe .\MiOptimizadorWin11.exe -Reiniciar
 
-    Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
+    Con -Reiniciar, la máquina se reinicia con el perfil Gaming puesto, porque muchos ajustes no hacen efecto hasta entonces.
+    Inicia sesión otra vez y la prueba sigue sola. No uses la máquina mientras dura: abre y cierra ventanas.
+
+    Todo queda escrito en resultado.log, junto a este archivo. Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
 #>
-param([Parameter(Mandatory)] [string] $Exe)
+param(
+    [Parameter(Mandatory)] [string] $Exe,
+    [switch] $Reiniciar,
+    [switch] $Seguir # Lo pone la propia prueba para continuar después del reinicio.
+)
 
 $ErrorActionPreference = 'Stop'
 try {
@@ -24,6 +32,8 @@ catch { } # En una sesión remota no hay ventana.
 
 $datos = Join-Path $env:ProgramData 'MiOptimizadorWin11'
 $respaldo = Join-Path $datos 'backup_original.json'
+$aMedias = Join-Path $PSScriptRoot 'prueba-a-medias.xml'
+$tareaParaSeguir = 'MiOptimizadorWin11 - seguir la prueba'
 $resumen = New-Object Collections.Generic.List[string]
 
 # ---------- Frenos ----------
@@ -36,10 +46,12 @@ $equipo = Get-CimInstance Win32_ComputerSystem
 if ("$($equipo.Manufacturer) $($equipo.Model)" -notmatch 'Virtual|VMware|QEMU') {
     throw "Esto no es una máquina virtual, sino un equipo de verdad ($($equipo.Model)). Aquí no se hace la prueba."
 }
-if (Test-Path $respaldo) { throw "Esta máquina no está limpia: ya existe $respaldo. Revierte antes con --revertir." }
+if (-not $Seguir -and (Test-Path $respaldo)) {
+    throw "Esta máquina no está limpia: ya existe $respaldo. Revierte antes con --revertir."
+}
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
 
-# ---------- Herramientas ----------
+# ---------- Cómo está Windows ----------
 
 function Comprobar-Que([string] $Que, [bool] $Bien, [string] $Detalle) {
     $linea = $(if ($Bien) { '[BIEN] ' } else { '[MAL]  ' }) + $Que + $(if ($Detalle) { " ($Detalle)" })
@@ -58,8 +70,7 @@ function Leer-Clave([hashtable] $Foto, [string] $Ruta, [switch] $Entera) {
     if ($Entera) { foreach ($hija in $clave.GetSubKeyNames()) { Leer-Clave $Foto "$Ruta\$hija" -Entera } }
 }
 
-# Todas las normas, todos los servicios, todas las tareas y las carpetas del Registro donde escribe el programa. También las
-# de energía y juegos, que el perfil Seguro no debe tocar.
+# Todas las normas, todos los servicios, todas las tareas y las carpetas del Registro donde escribe el programa.
 function Leer-Windows {
     $foto = @{}
     $actual = 'HKCU\Software\Microsoft\Windows\CurrentVersion'
@@ -82,6 +93,9 @@ function Leer-Windows {
         $foto["tarea:$($tarea.TaskPath)$($tarea.TaskName)"] = if ($tarea.Settings.Enabled) { 'habilitada' } else { 'deshabilitada' }
     }
     $foto['energia:plan'] = [string](powercfg.exe /getactivescheme)
+    powercfg.exe /list | Select-String '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' |
+        ForEach-Object { $foto["plan:$($_.Matches[0].Value)"] = 'existe' }
+    $foto['memoria:compresion'] = "$((Get-MMAgent -ErrorAction SilentlyContinue).MemoryCompression)"
     $foto
 }
 
@@ -105,6 +119,104 @@ function Explicar-Diferencias([string[]] $Cuales, [hashtable] $Antes, [hashtable
 
 function Leer-Puntos { Get-ComputerRestorePoint | Where-Object Description -eq 'Antes de MiOptimizadorWin11' }
 
+function Leer-Apps {
+    @(Get-AppxPackage -PackageTypeFilter Main | Where-Object { -not $_.NonRemovable }).Name +
+        @(Get-AppxProvisionedPackage -Online).DisplayName | Sort-Object -Unique
+}
+
+# ---------- Que Windows siga funcionando ----------
+
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$enPantalla = [Windows.Automation.AutomationElement]
+
+function Abrir-Configuracion([string] $Pagina) {
+    Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Process "ms-settings:$Pagina"
+}
+
+# Espera a que aparezca en Configuración algo con uno de esos nombres internos, que son iguales en todos los idiomas.
+function Esperar-EnConfiguracion([string[]] $Nombres) {
+    $deUnaApp = New-Object Windows.Automation.PropertyCondition ($enPantalla::ClassNameProperty), 'ApplicationFrameWindow'
+    foreach ($intento in 1..60) {
+        Start-Sleep -Milliseconds 500
+        try {
+            foreach ($ventana in $enPantalla::RootElement.FindAll('Children', $deUnaApp)) {
+                foreach ($nombre in $Nombres) {
+                    $buscado = New-Object Windows.Automation.PropertyCondition ($enPantalla::AutomationIdProperty), $nombre
+                    $encontrados = @($ventana.FindAll('Descendants', $buscado))
+                    if ($encontrados.Count) { return $encontrados }
+                }
+            }
+        }
+        catch { } # La ventana ha cambiado mientras se miraba: se vuelve a mirar.
+    }
+}
+
+function Probar-AppsInstaladas {
+    Abrir-Configuracion 'appsfeatures'
+    if (@(Esperar-EnConfiguracion 'AppOptionsButton').Count) { 'funciona' } else { 'no sale ninguna app en la lista' }
+}
+
+# La enciende con su botón, espera a que Windows la dé por encendida y la deja como estaba.
+function Probar-LuzNocturna {
+    Abrir-Configuracion 'nightlight'
+    $encender, $apagar = 'On', 'Off' | ForEach-Object { "SystemSettings_Display_BlueLight_ManualToggle${_}_Button" }
+    $boton = @(Esperar-EnConfiguracion $encender, $apagar)[0]
+    if (-not $boton) { return 'no sale el botón' }
+    if (-not $boton.Current.IsEnabled) { return 'Windows no la ofrece con esta pantalla' }
+    $alEmpezar = $boton.Current.AutomationId
+    foreach ($siguiente in ($encender, $apagar -ne $alEmpezar)[0], $alEmpezar) {
+        $boton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+        $boton = @(Esperar-EnConfiguracion $siguiente)[0]
+        if (-not $boton) { return 'el botón no hace nada' }
+    }
+    'funciona'
+}
+
+function Probar-Tienda {
+    Get-Process WinStore.App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Process 'ms-windows-store:'
+    foreach ($intento in 1..30) {
+        Start-Sleep -Seconds 1
+        if (Get-Process WinStore.App -ErrorAction SilentlyContinue) { break }
+    }
+    Start-Sleep -Seconds 3 # Si se cierra sola nada más abrirse, no cuenta.
+    $abierta = Get-Process WinStore.App -ErrorAction SilentlyContinue
+    if (-not $abierta) { return 'no se abre' }
+    $abierta | Stop-Process -Force -ErrorAction SilentlyContinue
+    'funciona'
+}
+
+function Probar-Actualizaciones {
+    $resultado = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0')
+    if ($resultado.ResultCode -in 2, 3) { 'funciona' } else { "termina con el código $($resultado.ResultCode)" }
+}
+
+function Probar-Windows {
+    $pruebas = [ordered]@{
+        'Configuración > Aplicaciones instaladas' = { Probar-AppsInstaladas }
+        'Microsoft Store'                         = { Probar-Tienda }
+        'Windows Update'                          = { Probar-Actualizaciones }
+        'Luz nocturna'                            = { Probar-LuzNocturna }
+    }
+    $resultado = [ordered]@{}
+    foreach ($que in $pruebas.Keys) {
+        $resultado[$que] = try { & $pruebas[$que] } catch { "da error: $($_.Exception.Message.Trim())" }
+    }
+    Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $resultado
+}
+
+function Comprobar-Windows([string] $Cuando) {
+    $ahora = Probar-Windows
+    foreach ($que in $ahora.Keys) {
+        if ($funcionaba[$que] -ne 'funciona') { continue }
+        Comprobar-Que "$que funciona $Cuando" ($ahora[$que] -eq 'funciona') ($ahora[$que] -replace '^funciona$')
+    }
+}
+
+# ---------- Usar el programa ----------
+
 # Sin opción se abre el menú, y las teclas son lo que escribiría una persona.
 function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
     Write-Host "`n########## MiOptimizadorWin11.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
@@ -114,142 +226,192 @@ function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
     [pscustomobject]@{ Codigo = $codigo; Texto = $lineas -join "`n" }
 }
 
-function Abrir-App([string] $Direccion, [string] $Proceso) {
-    Get-Process $Proceso -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-    try { Start-Process $Direccion } catch { return "no se abre: $($_.Exception.Message.Trim())" }
+# Devuelve lo que hace falta para revertirlo después, también si hay un reinicio por medio.
+function Aplicar-Perfil([string] $Perfil, [string] $Opcion, [string[]] $Teclas) {
+    $antes = Leer-Windows
+    $telemetria = "$((Get-Service DiagTrack).Status)"
+    $puntosAntes = @(Leer-Puntos).SequenceNumber
+    $inicio = Get-Date
+
+    $salida = Usar-Programa $Opcion $Teclas
+    $aplicado = Leer-Windows
+    $cambiado = @(Comparar-Fotos $antes $aplicado)
+    Comprobar-Que "${Perfil}: llega hasta el final" ($salida.Texto -match 'Terminado\. Cambios aplicados y comprobados: \d+' -and
+        $salida.Codigo -in 0, 3) "código $($salida.Codigo)"
+
+    $puntos = @(Leer-Puntos | Where-Object { $puntosAntes -notcontains $_.SequenceNumber })
+    $copias = @(Get-CimInstance Win32_ShadowCopy | Where-Object InstallDate -ge $inicio.AddSeconds(-5))
+    Comprobar-Que "${Perfil}: hay un punto de restauración nuevo, con su copia del disco" ($puntos.Count -eq 1 -and $copias.Count -gt 0) (
+        "puntos: $($puntos.Count), copias: $($copias.Count)")
+
+    $hayRespaldo = Test-Path $respaldo
+    Comprobar-Que "${Perfil}: el respaldo está en ProgramData" $hayRespaldo $respaldo
+    $guardado = if ($hayRespaldo) { @((Get-Content $respaldo -Raw -Encoding UTF8 | ConvertFrom-Json).Entradas.Id) } else { @() }
+
+    $cuantos = 'registro', 'servicio', 'tarea' | ForEach-Object { @($cambiado -like "${_}:*").Count }
+    Comprobar-Que "${Perfil}: cambia de verdad el Registro, los servicios y las tareas" ($cuantos -notcontains 0) (
+        "valores del Registro: $($cuantos[0]), servicios: $($cuantos[1]), tareas: $($cuantos[2])")
+    # Las carpetas del Registro y los planes de energía que crea no existían: no hay nada que guardar, pero deben irse al revertir.
+    $sinGuardar = @($cambiado | Where-Object { $_ -notmatch '^(clave|plan):' -and $guardado -notcontains $_ })
+    Comprobar-Que "${Perfil}: todo lo que ha cambiado estaba antes en el respaldo" ($sinGuardar.Count -eq 0) (
+        Explicar-Diferencias $sinGuardar $antes $aplicado)
+    Comprobar-Que "${Perfil}: el servicio de telemetría está parado y deshabilitado" (
+        (Get-Service DiagTrack).Status -eq 'Stopped' -and $aplicado['servicio:DiagTrack'] -like 'inicio 4,*')
+
+    # Lo que sigue igual aunque el programa haya intentado cambiarlo: Windows lo protege, y el programa debe decirlo.
+    $protegido = @($guardado | Where-Object { $cambiado -notcontains $_ } | ForEach-Object { ($_ -split '\|')[-1] })
+    $sinAvisar = @($protegido | Where-Object { $salida.Texto -notmatch "\[X\].*$([regex]::Escape($_)): Windows protege" })
+    $otrosFallos = @($salida.Texto -split "`n" | Where-Object { $_ -match '^\s*\[X\]' -and $_ -notmatch 'Windows protege' })
+    Comprobar-Que "${Perfil}: avisa de lo que Windows no deja cambiar, y lo demás lo hace" ($sinAvisar.Count + $otrosFallos.Count -eq 0) (
+        "protegido: $(if ($protegido) { $protegido -join ', ' } else { 'nada' })" + $(if ($otrosFallos) { '; fallos: ' + ($otrosFallos -join ' / ') }))
+    if ((Get-CimInstance Win32_SystemDriver -Filter "Name='UCPD'").State -eq 'Running') {
+        Comprobar-Que "${Perfil}: explica que Windows protege los Widgets, sin intentarlo" (
+            $salida.Texto -match 'Desactivar los Widgets: Windows no deja' -and $salida.Texto -notmatch 'AllowNewsAndInterests')
+    }
+    @{ Perfil = $Perfil; Antes = $antes; Aplicado = $aplicado; Guardado = $guardado; Telemetria = $telemetria }
+}
+
+function Revertir-Perfil([hashtable] $Ronda) {
+    $perfil = $Ronda.Perfil
+    Comprobar-Windows "con el perfil $perfil $(if ($Seguir) { 'después de reiniciar' } else { 'puesto' })"
+
+    # Lo que ha cambiado desde que se aplicó, con el programa cerrado, lo ha cambiado Windows. No se le puede pedir al
+    # programa que lo devuelva, pero queda apuntado.
+    $justoAntes = Leer-Windows
+    $porSuCuenta = @(Comparar-Fotos $Ronda.Aplicado $justoAntes)
+    $perdidos = @($porSuCuenta | Where-Object { $Ronda.Guardado -contains $_ })
+    $ajenos = @($porSuCuenta | Where-Object { $Ronda.Guardado -notcontains $_ })
+    if ($Seguir) {
+        Comprobar-Que "${perfil}: los ajustes siguen puestos después de reiniciar" ($perdidos.Count -eq 0) (
+            Explicar-Diferencias $perdidos $Ronda.Aplicado $justoAntes)
+    }
+    if ($ajenos) {
+        $resumen.Add("[----] ${perfil}: Windows ha cambiado esto por su cuenta: $(Explicar-Diferencias $ajenos $Ronda.Aplicado $justoAntes)")
+    }
+
+    $archivados = @(Get-ChildItem "$datos\backup_revertido_*.json" -ErrorAction SilentlyContinue).Count
+    $salida = Usar-Programa '--revertir'
+    Comprobar-Que "${perfil}: --revertir termina bien" ($salida.Codigo -eq 0) "código $($salida.Codigo)"
     foreach ($intento in 1..30) {
-        Start-Sleep -Seconds 1
-        if (Get-Process $Proceso -ErrorAction SilentlyContinue) { break }
+        if ((Get-Service DiagTrack).Status -eq $Ronda.Telemetria) { break }
+        Start-Sleep -Seconds 1 # Windows tarda un momento en arrancar un servicio.
     }
-    Start-Sleep -Seconds 3 # Si se cierra sola nada más abrirse, no cuenta.
-    $abierta = Get-Process $Proceso -ErrorAction SilentlyContinue
-    if (-not $abierta) { return 'no se abre' }
-    $abierta | Stop-Process -Force -ErrorAction SilentlyContinue
-    'funciona'
+    $final = Leer-Windows
+    $diferencias = @(Comparar-Fotos $Ronda.Antes $final | Where-Object { $ajenos -notcontains $_ })
+    Comprobar-Que "${perfil}: Registro, servicios, tareas, energía y memoria están igual que al principio" ($diferencias.Count -eq 0) (
+        "comparado: $($Ronda.Antes.Count)" + $(if ($diferencias) { '; distinto: ' + (Explicar-Diferencias $diferencias $Ronda.Antes $final) }))
+    Comprobar-Que "${perfil}: el servicio de telemetría ha vuelto a como estaba" (
+        (Get-Service DiagTrack).Status -eq $Ronda.Telemetria) $Ronda.Telemetria
+    Comprobar-Que "${perfil}: el respaldo usado queda archivado" (-not (Test-Path $respaldo) -and
+        @(Get-ChildItem "$datos\backup_revertido_*.json").Count -eq $archivados + 1)
+    Comprobar-Windows "después de revertir el perfil $perfil"
 }
 
-function Buscar-Actualizaciones {
-    try {
-        $resultado = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search('IsInstalled=0')
-        if ($resultado.ResultCode -in 2, 3) { 'funciona' } else { "termina con el código $($resultado.ResultCode)" }
+Start-Transcript -Path (Join-Path $PSScriptRoot 'resultado.log') -Append:$Seguir | Out-Null
+trap { Write-Host "La prueba se ha parado por un error: $_ $($_.InvocationInfo.PositionMessage)" -ForegroundColor Red; break }
+
+if ($Seguir) {
+    Unregister-ScheduledTask -TaskName $tareaParaSeguir -Confirm:$false
+    $guardada = Import-Clixml $aMedias
+    Remove-Item $aMedias
+    $guardada.Resumen | ForEach-Object { $resumen.Add($_) }
+    $comienzo = $guardada.Comienzo
+    $funcionaba = $guardada.Funcionaba
+    $ronda = $guardada.Ronda
+    Write-Host 'Sigo con la prueba. Espero un minuto a que Windows termine de arrancar...'
+    Start-Sleep -Seconds 60
+    Revertir-Perfil $ronda
+}
+else {
+    # ---------- Cómo está la máquina antes de empezar ----------
+
+    # GitHub trae apagado lo que un Windows 11 normal trae encendido: así la prueba puede apagarlo y devolverlo.
+    if ($env:GITHUB_ACTIONS -eq 'true') {
+        Set-Service DiagTrack -StartupType Automatic
+        Start-Service DiagTrack
+        '\Microsoft\Windows\Application Experience\', '\Microsoft\Windows\Customer Experience Improvement Program\',
+        '\Microsoft\Windows\DiskDiagnostic\' | ForEach-Object { Get-ScheduledTask -TaskPath $_ } | Enable-ScheduledTask | Out-Null
+        powercfg.exe /setactive SCHEME_BALANCED
     }
-    catch { "no funciona: $($_.Exception.Message.Trim())" }
-}
 
-function Probar-Windows {
-    @{
-        'Configuración'   = Abrir-App 'ms-settings:' 'SystemSettings'
-        'Microsoft Store' = Abrir-App 'ms-windows-store:' 'WinStore.App'
-        'Windows Update'  = Buscar-Actualizaciones
+    $version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $proteccion = Get-CimInstance Win32_SystemDriver -Filter "Name='UCPD'"
+    Write-Host "Windows: $($version.EditionID) $($version.DisplayVersion), compilación $($version.CurrentBuildNumber).$($version.UBR), $env:PROCESSOR_ARCHITECTURE"
+    Write-Host "Protección de ajustes de Windows (UCPD): $(if ($proteccion) { $proteccion.State } else { 'no existe' })"
+    $funcionaba = Probar-Windows
+    foreach ($que in $funcionaba.Keys) {
+        Write-Host "${que}: $($funcionaba[$que])"
+        if ($funcionaba[$que] -ne 'funciona') {
+            $resumen.Add("[----] $que no se ha podido probar: ya antes de empezar, $($funcionaba[$que])")
+        }
     }
-}
+    $comienzo = Get-Date
+    $antes = Leer-Windows
 
-function Comprobar-Windows([hashtable] $Antes, [string] $Cuando) {
-    $ahora = Probar-Windows
-    foreach ($que in $Antes.Keys | Sort-Object) {
-        if ($Antes[$que] -eq 'funciona') { Comprobar-Que "$que funciona $Cuando" ($ahora[$que] -eq 'funciona') $ahora[$que] }
+    # ---------- 1. El menú, con la simulación encendida ----------
+
+    # S enciende la simulación. Después, cada opción con su Intro para continuar. Al quedarse sin teclas, el programa
+    # contesta que no a lo que pregunte y se cierra.
+    $menu = Usar-Programa -Teclas 'S', 'M1', '', 'V', '', 'P', '0', '', 'R', '', '2'
+    $diferencias = @(Comparar-Fotos $antes (Leer-Windows))
+    $partes = 'SE ABREN SOLAS AL ENCENDER', 'Seguridad del dispositivo', 'Solo OverlayTestMode = 5', 'No hay nada que revertir',
+        'PERFIL GAMING', 'pero no se ha escrito nada'
+    $faltan = @($partes | Where-Object { $menu.Texto -notmatch $_ })
+    Comprobar-Que 'El menú funciona de principio a fin' ($menu.Codigo -eq 0 -and $faltan.Count -eq 0) (
+        "código $($menu.Codigo)" + $(if ($faltan) { '; no aparece: ' + ($faltan -join ', ') }))
+    Comprobar-Que 'El menú no cambia nada con la simulación encendida' ($diferencias.Count -eq 0) ($diferencias -join '; ')
+
+    # ---------- 2. Simular ----------
+
+    $puntosAntes = @(Leer-Puntos).Count
+    $simular = Usar-Programa '--simular'
+    $diferencias = @(Comparar-Fotos $antes (Leer-Windows))
+    Comprobar-Que '--simular termina bien' ($simular.Codigo -eq 0) "código $($simular.Codigo)"
+    Comprobar-Que '--simular no cambia nada' ($diferencias.Count -eq 0) ($diferencias -join '; ')
+    Comprobar-Que '--simular no crea ni respaldo ni punto de restauración' (
+        -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes)
+
+    # ---------- 3. Perfil Seguro ----------
+
+    Revertir-Perfil (Aplicar-Perfil 'Seguro' -Opcion '--aplicar-seguro')
+
+    # ---------- 4. Perfil Gaming, contestando que sí a todo ----------
+
+    $sobrantes = 'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.Getstarted', 'Microsoft.MicrosoftSolitaireCollection',
+        'Microsoft.People', 'Microsoft.WindowsFeedbackHub', 'Microsoft.GetHelp'
+    $apps = @(Leer-Apps)
+    $viejos, $deHoy = 'viejo', 'de-hoy' | ForEach-Object { , ("$env:TEMP\prueba-$_.tmp", "$env:windir\Temp\prueba-$_.tmp") }
+    New-Item -ItemType File -Force -Path ($viejos + $deHoy) | Out-Null
+    Get-Item $viejos | ForEach-Object { $_.CreationTime = $_.LastWriteTime = (Get-Date).AddDays(-3) }
+
+    # Hay como mucho doce preguntas. Las S que sobren solo encienden y apagan la simulación en el menú antes de salir.
+    $ronda = Aplicar-Perfil 'Gaming' -Teclas (@('2') + @('S') * 12 + @('0'))
+
+    $quedan = @(Leer-Apps)
+    $quitadas = @($apps | Where-Object { $quedan -notcontains $_ })
+    Comprobar-Que 'Gaming: quita las apps sobrantes y ninguna más' (
+        @($quitadas | Where-Object { $sobrantes -notcontains $_ }).Count -eq 0 -and
+        @($quedan | Where-Object { $sobrantes -contains $_ }).Count -eq 0) (
+        "quitadas: $(if ($quitadas) { $quitadas -join ', ' } else { 'no había ninguna' })")
+    Comprobar-Que 'Gaming: borra los temporales viejos y respeta los de hoy' (
+        @(Test-Path $viejos) -notcontains $true -and @(Test-Path $deHoy) -notcontains $false)
+    Remove-Item $deHoy -ErrorAction SilentlyContinue
+
+    if ($Reiniciar) {
+        @{ Resumen = $resumen; Comienzo = $comienzo; Funcionaba = $funcionaba; Ronda = $ronda } | Export-Clixml $aMedias -Depth 5
+        $cuenta = "$env:USERDOMAIN\$env:USERNAME"
+        Register-ScheduledTask -TaskName $tareaParaSeguir -Force `
+            -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-ExecutionPolicy Bypass -File `"$PSCommandPath`" -Exe `"$Exe`" -Seguir") `
+            -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $cuenta) `
+            -Principal (New-ScheduledTaskPrincipal -UserId $cuenta -LogonType Interactive -RunLevel Highest) `
+            -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries) | Out-Null
+        Write-Host "`nReinicio la máquina con el perfil Gaming puesto. Inicia sesión y la prueba seguirá sola." -ForegroundColor Cyan
+        Stop-Transcript | Out-Null
+        Restart-Computer -Force
+        exit 0
     }
+    Revertir-Perfil $ronda
 }
-
-# ---------- Cómo está la máquina antes de empezar ----------
-
-# GitHub trae apagado lo que un Windows 11 normal trae encendido: así la prueba puede apagarlo y devolverlo.
-if ($env:GITHUB_ACTIONS -eq 'true') {
-    Set-Service DiagTrack -StartupType Automatic
-    Start-Service DiagTrack
-    '\Microsoft\Windows\Application Experience\', '\Microsoft\Windows\Customer Experience Improvement Program\',
-    '\Microsoft\Windows\DiskDiagnostic\' | ForEach-Object { Get-ScheduledTask -TaskPath $_ } | Enable-ScheduledTask | Out-Null
-}
-
-$version = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
-$proteccion = Get-CimInstance Win32_SystemDriver -Filter "Name='UCPD'"
-Write-Host "Windows: $($version.EditionID) $($version.DisplayVersion), compilación $($version.CurrentBuildNumber).$($version.UBR)"
-Write-Host "Protección de ajustes de Windows (UCPD): $(if ($proteccion) { $proteccion.State } else { 'no existe' })"
-
-$funcionaba = Probar-Windows
-foreach ($que in $funcionaba.Keys | Sort-Object) {
-    $aviso = if ($funcionaba[$que] -eq 'funciona') { '' } else { '. Ya era así antes de empezar, por eso no se puede probar aquí' }
-    Write-Host "${que}: $($funcionaba[$que])$aviso"
-}
-$diagTrack = (Get-Service DiagTrack).Status
-$puntosAntes = @(Leer-Puntos).Count
-$comienzo = Get-Date
-$antes = Leer-Windows
-Write-Host "Servicio de telemetría (DiagTrack): $diagTrack. Cosas apuntadas para comparar: $($antes.Count)"
-
-# ---------- 1. El menú, con la simulación encendida ----------
-
-# S enciende la simulación. Después, cada opción con su Intro para continuar. Al quedarse sin teclas, el programa contesta
-# que no a lo que pregunte y se cierra.
-$menu = Usar-Programa -Teclas 'S', 'M1', '', 'V', '', 'P', '0', '', 'R', '', '2'
-$diferencias = @(Comparar-Fotos $antes (Leer-Windows))
-$partes = 'SE ABREN SOLAS AL ENCENDER', 'Seguridad del dispositivo', 'Solo OverlayTestMode = 5', 'No hay nada que revertir',
-    'PERFIL GAMING', 'pero no se ha escrito nada'
-$faltan = @($partes | Where-Object { $menu.Texto -notmatch $_ })
-Comprobar-Que 'El menú funciona de principio a fin' ($menu.Codigo -eq 0 -and $faltan.Count -eq 0) (
-    "código $($menu.Codigo)" + $(if ($faltan) { '; no aparece: ' + ($faltan -join ', ') }))
-Comprobar-Que 'El menú no cambia nada con la simulación encendida' ($diferencias.Count -eq 0) ($diferencias -join '; ')
-
-# ---------- 2. Simular ----------
-
-$simular = Usar-Programa '--simular'
-$diferencias = @(Comparar-Fotos $antes (Leer-Windows))
-Comprobar-Que '--simular termina bien' ($simular.Codigo -eq 0) "código $($simular.Codigo)"
-Comprobar-Que '--simular no cambia nada' ($diferencias.Count -eq 0) ($diferencias -join '; ')
-Comprobar-Que '--simular no crea ni respaldo ni punto de restauración' (
-    -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes)
-
-# ---------- 3. Aplicar el perfil Seguro ----------
-
-$inicio = Get-Date
-$aplicar = Usar-Programa '--aplicar-seguro'
-$aplicado = Leer-Windows
-$cambiado = @(Comparar-Fotos $antes $aplicado)
-Comprobar-Que '--aplicar-seguro llega hasta el final' ($aplicar.Codigo -in 0, 3) "código $($aplicar.Codigo)"
-
-$copias = @(Get-CimInstance Win32_ShadowCopy | Where-Object InstallDate -ge $inicio.AddSeconds(-5))
-Comprobar-Que 'Hay un punto de restauración nuevo, con su copia del disco' (
-    @(Leer-Puntos).Count -eq $puntosAntes + 1 -and $copias.Count -gt 0) "puntos: $(@(Leer-Puntos).Count), copias: $($copias.Count)"
-
-$hayRespaldo = Test-Path $respaldo
-Comprobar-Que 'El respaldo está en ProgramData' $hayRespaldo $respaldo
-$guardado = if ($hayRespaldo) { @((Get-Content $respaldo -Raw -Encoding UTF8 | ConvertFrom-Json).Entradas) } else { @() }
-$sinGuardar = @($cambiado | Where-Object { $_ -notlike 'clave:*' -and $guardado.Id -notcontains $_ })
-$cuantos = 'registro', 'servicio', 'tarea' | ForEach-Object { @($cambiado -like "${_}:*").Count }
-Comprobar-Que 'Cambia de verdad el Registro, los servicios y las tareas' ($cuantos -notcontains 0) (
-    "valores del Registro: $($cuantos[0]), servicios: $($cuantos[1]), tareas: $($cuantos[2])")
-Comprobar-Que 'Todo lo que ha cambiado estaba antes en el respaldo' ($sinGuardar.Count -eq 0) (
-    Explicar-Diferencias $sinGuardar $antes $aplicado)
-Comprobar-Que 'El servicio de telemetría está parado y deshabilitado' (
-    (Get-Service DiagTrack).Status -eq 'Stopped' -and $aplicado['servicio:DiagTrack'] -like 'inicio 4,*')
-
-# Lo que sigue igual aunque el programa haya intentado cambiarlo: Windows lo protege, y el programa debe decirlo.
-$protegido = @($guardado | Where-Object { $cambiado -notcontains $_.Id })
-$sinAvisar = @($protegido | Where-Object { $aplicar.Texto -notmatch "\[X\].*$([regex]::Escape(($_.Id -split '\|')[-1])): Windows protege" })
-Comprobar-Que 'Avisa de lo que Windows no deja cambiar y sigue con lo demás' (
-    $sinAvisar.Count -eq 0 -and ($aplicar.Codigo -eq 3) -eq ($protegido.Count -gt 0)) (
-    "protegido: $(if ($protegido) { @($protegido | ForEach-Object { ($_.Id -split '\|')[-1] }) -join ', ' } else { 'nada' })")
-if ($proteccion.State -eq 'Running') {
-    Comprobar-Que 'Explica que Windows protege los Widgets, sin intentarlo' (
-        $aplicar.Texto -match 'Desactivar los Widgets: Windows no deja' -and $aplicar.Texto -notmatch 'AllowNewsAndInterests')
-}
-Comprobar-Windows $funcionaba 'con el perfil aplicado'
-
-# ---------- 4. Revertir ----------
-
-$revertir = Usar-Programa '--revertir'
-Comprobar-Que '--revertir termina bien' ($revertir.Codigo -eq 0) "código $($revertir.Codigo)"
-foreach ($intento in 1..30) {
-    if ((Get-Service DiagTrack).Status -eq $diagTrack) { break }
-    Start-Sleep -Seconds 1 # Windows tarda un momento en arrancar un servicio.
-}
-$final = Leer-Windows
-$diferencias = @(Comparar-Fotos $antes $final)
-Comprobar-Que 'Registro, servicios, tareas y energía están igual que al principio' ($diferencias.Count -eq 0) (
-    "comparado: $($antes.Count)" + $(if ($diferencias) { '; distinto: ' + (Explicar-Diferencias $diferencias $antes $final) }))
-Comprobar-Que 'El servicio de telemetría ha vuelto a como estaba' ((Get-Service DiagTrack).Status -eq $diagTrack) "$diagTrack"
-Comprobar-Que 'El respaldo usado queda archivado' (-not (Test-Path $respaldo) -and (Test-Path "$datos\backup_revertido_*.json"))
-Comprobar-Windows $funcionaba 'después de revertir'
 
 # ---------- Resultado ----------
 
@@ -258,5 +420,8 @@ Write-Host "`n########## RESUMEN" -ForegroundColor Cyan
 $resumen | ForEach-Object { Write-Host $_ }
 $deWindows = @(Leer-CambiosDeWindows) -replace '^servicio:'
 if ($deWindows) { Write-Host "Servicios que ha cambiado Windows por su cuenta mientras tanto: $($deWindows -join ', ')" }
-Write-Host $(if ($fallos) { "`nHAN FALLADO $fallos DE $($resumen.Count) COMPROBACIONES" } else { "`nTODO BIEN: $($resumen.Count) comprobaciones" })
+$hechas = @($resumen -notlike '`[----]*').Count
+Write-Host $(if ($fallos) { "`nHAN FALLADO $fallos DE $hechas COMPROBACIONES" } else { "`nTODO BIEN: $hechas comprobaciones" })
+Stop-Transcript | Out-Null
+if ($Seguir) { Read-Host 'Pulsa Intro para cerrar esta ventana' | Out-Null }
 exit ([int]($fallos -gt 0))
