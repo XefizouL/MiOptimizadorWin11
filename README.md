@@ -8,13 +8,27 @@ trabajar o jugar. Es un solo archivo `.exe` con menú en español: no se instala
 Antes de cambiar algo te enseña exactamente qué va a tocar en tu equipo. Todos los ajustes que cambia se pueden deshacer, y
 lo que no tiene vuelta atrás (quitar apps o borrar temporales) te lo pregunta antes.
 
+Es gratis y de código abierto, con [licencia MIT](LICENSE).
+
 ## Descargar
 
-1. Entra en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions/workflows/build.yml) y abre la
-   última ejecución con la marca verde. Hace falta haber iniciado sesión en GitHub.
-2. Abajo, en **Artifacts**, descarga **MiOptimizadorWin11**. GitHub guarda cada descarga 90 días; si ha caducado, puedes
-   [compilarlo tú](#código-abierto) sin instalar nada.
-3. Extrae el `.zip` y abre `MiOptimizadorWin11.exe`. Windows pedirá permiso de administrador.
+### [Descargar la última versión](https://github.com/XefizouL/MiOptimizadorWin11/releases/latest)
+
+1. En esa página, en el apartado **Assets**, pulsa `MiOptimizadorWin11.exe`. Puede bajarlo cualquiera: no hace falta tener
+   cuenta de GitHub.
+2. Abre el archivo. Windows pedirá permiso de administrador.
+
+### Comprobar la descarga
+
+Es opcional, pero así sabes que tu archivo es idéntico al que compiló GitHub. Baja también
+`MiOptimizadorWin11.exe.sha256`: contiene la huella del programa, un código que cambia si el archivo cambia. En la carpeta
+donde estén los dos, haz clic derecho en un hueco, elige **Abrir en Terminal** y escribe:
+
+```powershell
+(Get-FileHash .\MiOptimizadorWin11.exe).Hash -eq (Get-Content .\MiOptimizadorWin11.exe.sha256).Split(' ')[0]
+```
+
+Si responde `True`, es el mismo archivo. Si responde `False`, no lo abras: bórralo y descárgalo otra vez.
 
 ### Si Windows avisa o lo bloquea
 
@@ -69,9 +83,10 @@ paginación. Tampoco toca los servicios `CDPSvc` y `CDPUserSvc` ni la configurac
 
 ## Avisos importantes
 
-- **Widgets:** las versiones recientes de Windows los protegen con un controlador llamado UCPD y no dejan que otros
-  programas los apaguen. El programa lo comprueba, te lo dice y sigue con lo demás. Se apagan a mano en **Configuración >
-  Personalización > Barra de tareas**. Si Windows protege algún otro ajuste, verás una línea roja con el motivo.
+- **Widgets y búsqueda:** las versiones recientes de Windows protegen los Widgets con un controlador llamado UCPD y no dejan
+  que otros programas los apaguen. El programa lo comprueba, te lo dice y sigue con lo demás. Apágalos tú en
+  **Configuración > Personalización > Barra de tareas**. En algunas versiones pasa también con las imágenes del buscador:
+  verás una línea roja con el motivo y el resto seguirá funcionando.
 - **Logros de Xbox:** al apagar el servicio de telemetría `DiagTrack`, algunos juegos de Xbox para PC pueden dejar de
   anotar logros. Si juegas a ellos, pulsa `R` para volver a encenderlo.
 - **Próxima versión de Windows:** una de las tareas de telemetría comprueba si tu equipo puede recibirla. Sin ella,
@@ -99,13 +114,18 @@ Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `
 
 ## Código abierto
 
-Todo el código está aquí y puedes leerlo. El `.exe` no lo sube nadie a mano: lo compila GitHub Actions a partir de este
-mismo código, y cada compilación queda a la vista en la pestaña Actions. El programa no se conecta a Internet ni envía
-datos.
+El programa tiene [licencia MIT](LICENSE): puedes usarlo, copiarlo, cambiarlo y compartirlo, siempre que conserves el aviso
+de la licencia. Se ofrece sin garantía.
+
+El `.exe` no lo sube nadie a mano: lo compila y lo publica GitHub Actions a partir de este mismo código, y cada compilación
+queda a la vista en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions). El programa no se conecta
+a Internet ni envía datos.
 
 En cada compilación, GitHub pasa las pruebas automáticas: la mayoría sobre un Windows 11 simulado en memoria. Después
-prueba el `.exe` terminado en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al acabar:
-recorre el menú, simula, aplica el perfil Seguro, lo revierte y comprueba desde fuera que el Registro, los servicios y las tareas quedan como estaban.
+prueba el `.exe` terminado en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al acabar.
+Recorre el menú, simula, aplica y revierte los dos perfiles, y comprueba desde fuera dos cosas: que el Registro, los
+servicios y las tareas quedan como estaban, y que Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen
+funcionando. Si algo falla, no se publica nada.
 
 Puedes hacer esa misma prueba en tu propia máquina virtual con `Pruebas/ProbarEnWindows11.ps1`.
 
