@@ -5,13 +5,15 @@
 Un programa para Windows 11 que quita publicidad, reduce los datos que Windows envía a Microsoft y ajusta el equipo para
 trabajar o jugar. Es un solo archivo `.exe` con menú en español: no se instala y no necesita nada más.
 
-Antes de cambiar algo te enseña exactamente qué va a tocar en tu equipo. Y todo lo que cambia se puede deshacer.
+Antes de cambiar algo te enseña exactamente qué va a tocar en tu equipo. Todos los ajustes que cambia se pueden deshacer, y
+lo que no tiene vuelta atrás (quitar apps o borrar temporales) te lo pregunta antes.
 
 ## Descargar
 
 1. Entra en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions/workflows/build.yml) y abre la
    última ejecución con la marca verde. Hace falta haber iniciado sesión en GitHub.
-2. Abajo, en **Artifacts**, descarga **MiOptimizadorWin11**.
+2. Abajo, en **Artifacts**, descarga **MiOptimizadorWin11**. GitHub guarda cada descarga 90 días; si ha caducado, puedes
+   [compilarlo tú](#código-abierto) sin instalar nada.
 3. Extrae el `.zip` y abre `MiOptimizadorWin11.exe`. Windows pedirá permiso de administrador.
 
 ### Si Windows avisa o lo bloquea
@@ -55,15 +57,15 @@ las capturas de Recall. El programa te lo pregunta antes de hacer cada una.
 - **Apps sobrantes, publicidad e IA:** quita Noticias, El Tiempo, Sugerencias, Solitario, Contactos y Centro de
   opiniones. Apaga los anuncios, el Copilot integrado, los Widgets y la búsqueda de Bing en Inicio. Antes de quitar
   apps, Recall o el servicio de IA local, te pregunta.
-- **Telemetría y segundo plano:** reduce los datos que se envían a Microsoft e impide que Edge se quede trabajando por
-  detrás.
+- **Telemetría y segundo plano:** reduce los datos que se envían a Microsoft, impide que Edge se quede trabajando por
+  detrás y deja de compartir las actualizaciones descargadas con otros equipos.
 - **Energía** (solo Gaming): plan de alto rendimiento y programas sin freno. En portátiles avisa de la batería y pide
   confirmación.
 - **Juegos** (solo Gaming): apaga la grabación oculta y activa el Modo Juego y las optimizaciones gráficas.
 - **Almacenamiento:** borra los temporales de más de 24 horas y activa el Sensor de almacenamiento solo para temporales.
 
-**Lo que nunca toca:** Microsoft Defender, SmartScreen, Windows Update, Microsoft Store, Xbox, el archivo de paginación,
-los servicios `CDPSvc` y `CDPUserSvc` ni la configuración de arranque (`bcdedit`).
+**Lo que nunca apaga ni quita:** Microsoft Defender, SmartScreen, Windows Update, Microsoft Store, Xbox y el archivo de
+paginación. Tampoco toca los servicios `CDPSvc` y `CDPUserSvc` ni la configuración de arranque (`bcdedit`).
 
 ## Avisos importantes
 
@@ -90,7 +92,7 @@ Para automatizar o hacer pruebas. Abre antes la consola como administrador.
 Las dos primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa.
 
 `--aplicar-seguro` no pregunta nada, así que deja sin hacer todo lo que en el menú pide confirmación: quitar apps, borrar
-temporales, Recall, la IA local y las apps en segundo plano. Si la Protección del sistema está apagada, la enciende para
+temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, el Sensor de almacenamiento. Si la Protección del sistema está apagada, la enciende para
 poder crear el punto de restauración; si aun así no lo consigue, no cambia nada.
 
 Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `3` hecho, pero algo no se ha podido cambiar.
@@ -102,8 +104,8 @@ mismo código, y cada compilación queda a la vista en la pestaña Actions. El p
 datos.
 
 En cada compilación, GitHub pasa las pruebas automáticas: la mayoría sobre un Windows 11 simulado en memoria. Después
-prueba el `.exe` terminado en un Windows 11 de verdad, en una máquina que se destruye al acabar: simula, aplica el perfil
-Seguro, lo revierte y comprueba desde fuera que el Registro, los servicios y las tareas quedan como estaban.
+prueba el `.exe` terminado en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al acabar:
+recorre el menú, simula, aplica el perfil Seguro, lo revierte y comprueba desde fuera que el Registro, los servicios y las tareas quedan como estaban.
 
 Puedes hacer esa misma prueba en tu propia máquina virtual con `Pruebas/ProbarEnWindows11.ps1`.
 
