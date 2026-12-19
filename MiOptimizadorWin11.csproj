@@ -9,7 +9,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <!-- Las pruebas son otro proyecto: no van dentro del programa -->
     <DefaultItemExcludes>$(DefaultItemExcludes);Pruebas/**;publish/**;dist-ci/**</DefaultItemExcludes>
   </PropertyGroup>

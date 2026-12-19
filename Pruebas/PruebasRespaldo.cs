@@ -36,6 +36,20 @@ public sealed class PruebasRespaldo : PruebaSimulada
     }
 
     [Fact]
+    public void Repetir_un_perfil_no_cambia_nada_ni_crea_otro_punto_de_restauracion()
+    {
+        LineaDeComandos.Ejecutar(["--aplicar-seguro"], DeMesa);
+        List<string> trasLaPrimera = Windows.Foto();
+        Windows.Sucesos.Clear();
+        Motor.PuntoResuelto = false; // Como si se cerrara el programa y se abriera otra vez.
+
+        Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--aplicar-seguro"], DeMesa));
+
+        Assert.Empty(Windows.Sucesos);
+        Assert.Equal(trasLaPrimera, Windows.Foto());
+    }
+
+    [Fact]
     public void Un_respaldo_danado_no_se_usa_ni_se_pisa()
     {
         File.WriteAllText(Rutas.ArchivoRespaldo, "{ esto no es un respaldo");

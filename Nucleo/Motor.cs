@@ -75,7 +75,10 @@ internal static class Motor
         try
         {
             respaldo = Respaldo.AbrirOCrear();
-            if (!AsegurarPuntoDeRestauracion())
+            // Vaciar la caché de DNS o repasar el SSD no cambia ningún ajuste. Si solo queda eso, un punto más no protege de
+            // nada, y Windows borra los más antiguos cuando se queda sin sitio.
+            bool hayAlgoQueProteger = pendientes.Count > 0 || limpiezas.Exists(l => l.Accion.SinVueltaAtras);
+            if (hayAlgoQueProteger && !AsegurarPuntoDeRestauracion())
             {
                 Consola.Linea("  Cancelado. No se ha cambiado nada.");
                 return Resultado.NoSeHaHecho;
