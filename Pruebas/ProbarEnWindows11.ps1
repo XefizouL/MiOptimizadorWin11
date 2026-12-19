@@ -129,8 +129,17 @@ function Leer-Apps {
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $enPantalla = [Windows.Automation.AutomationElement]
 
+# Espera a que se cierre del todo: si una app se abre mientras se está cerrando, Windows la deja colgada.
+function Cerrar-App([string] $Proceso) {
+    $abierta = Get-Process $Proceso -ErrorAction SilentlyContinue
+    if (-not $abierta) { return }
+    $abierta | Stop-Process -Force -ErrorAction SilentlyContinue
+    $abierta | Wait-Process -Timeout 20 -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+}
+
 function Abrir-Configuracion([string] $Pagina) {
-    Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Cerrar-App SystemSettings
     Start-Process "ms-settings:$Pagina"
 }
 
@@ -174,16 +183,15 @@ function Probar-LuzNocturna {
 }
 
 function Probar-Tienda {
-    Get-Process WinStore.App -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Cerrar-App WinStore.App
     Start-Process 'ms-windows-store:'
     foreach ($intento in 1..30) {
         Start-Sleep -Seconds 1
         if (Get-Process WinStore.App -ErrorAction SilentlyContinue) { break }
     }
     Start-Sleep -Seconds 3 # Si se cierra sola nada más abrirse, no cuenta.
-    $abierta = Get-Process WinStore.App -ErrorAction SilentlyContinue
-    if (-not $abierta) { return 'no se abre' }
-    $abierta | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (-not (Get-Process WinStore.App -ErrorAction SilentlyContinue)) { return 'no se abre' }
+    Cerrar-App WinStore.App
     'funciona'
 }
 
@@ -203,7 +211,7 @@ function Probar-Windows {
     foreach ($que in $pruebas.Keys) {
         $resultado[$que] = try { & $pruebas[$que] } catch { "da error: $($_.Exception.Message.Trim())" }
     }
-    Get-Process SystemSettings -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Cerrar-App SystemSettings
     $resultado
 }
 
