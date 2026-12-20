@@ -41,6 +41,8 @@ internal sealed class CambioServicio : Cambio
         return estado.EstabaEnMarcha == true ? inicio + ", en marcha" : inicio + ", parado";
     }
 
+    public override string Objetivo => "deshabilitado";
+
     public override string DescribirObjetivo(EntradaRespaldo actual) => "deshabilitado, parado";
 
     public override void Aplicar(EntradaRespaldo actual)
@@ -107,7 +109,8 @@ internal sealed class CambioTarea : Cambio
 /// <summary>Cambia el plan de energía activo.</summary>
 internal sealed class CambioPlanEnergia : Cambio
 {
-    private static readonly Guid AltoRendimiento = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+    public static readonly Guid AltoRendimiento = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
+    private static readonly Guid Economizador = new("a1841308-3541-4fab-bc81-f71556f20b4a");
     private static readonly Guid MaximoRendimiento = new("e9a42b02-d5df-448d-aa00-03f14749eb61");
 
     /// <summary>Copia que crea este programa. Tiene siempre el mismo número para poder borrarla al revertir.</summary>
@@ -134,6 +137,10 @@ internal sealed class CambioPlanEnergia : Cambio
         Guid.TryParse(actual.Valor, out Guid plan)
         && (plan == AltoRendimiento || plan == MaximoRendimiento || plan == PlanPropio);
 
+    /// <summary>Windows solo hace caso al modo de energía con el plan Equilibrado o con uno derivado de él.</summary>
+    public static bool AnulaElModoDeEnergia(Guid plan) =>
+        plan == AltoRendimiento || plan == MaximoRendimiento || plan == Economizador || plan == PlanPropio;
+
     public override string Describir(EntradaRespaldo estado) =>
         Guid.TryParse(estado.Valor, out Guid plan) ? Plataforma.Energia.Nombre(plan) : "desconocido";
 
@@ -156,6 +163,10 @@ internal sealed class CambioPlanEnergia : Cambio
             Ejecutor.Sistema("powercfg.exe", "/delete", PlanPropio.ToString("D"));
     }
 
+    /// <summary>Si Windows dejó crear la copia pero no activarla, el plan es el de antes y aun así queda algo por quitar.</summary>
+    public override bool EstaRestaurado(EntradaRespaldo actual, EntradaRespaldo original) =>
+        base.EstaRestaurado(actual, original) && !Plataforma.Energia.Existe(PlanPropio);
+
     /// <summary>Muchos equipos traen escondidos estos planes: se hace una copia visible a partir de la plantilla.</summary>
     private static bool CrearPlanPropio(Guid plantilla)
     {
@@ -163,6 +174,53 @@ internal sealed class CambioPlanEnergia : Cambio
         ResultadoProceso resultado = Ejecutor.Sistema(
             "powercfg.exe", "/duplicatescheme", plantilla.ToString("D"), PlanPropio.ToString("D"));
         return resultado.Correcto && Plataforma.Energia.Existe(PlanPropio);
+    }
+}
+
+/// <summary>
+/// Pone «Mejor rendimiento» en el modo de energía de Windows 11, solo para cuando el equipo está enchufado. Es lo que se
+/// usa en los portátiles con reposo moderno (S0), que no trabajan con los planes de energía clásicos.
+/// </summary>
+internal sealed class CambioModoEnergia : Cambio
+{
+    private static readonly Guid MejorRendimiento = new("ded574b5-45a0-4f42-8737-46345c09c238");
+    private static readonly Guid MejorEficiencia = new("961cc777-2547-4f9d-8174-7d86181b8a7a");
+
+    public CambioModoEnergia()
+        : base("ModoEnergia", "energia:modo-enchufado", "Modo de energía con el equipo enchufado")
+    {
+    }
+
+    public override EntradaRespaldo Capturar()
+    {
+        EntradaRespaldo entrada = NuevaEntrada();
+        if (Plataforma.Energia.ModoEnchufado() is not Guid modo) return entrada;
+        entrada.Existia = true;
+        entrada.Valor = modo.ToString("D");
+        return entrada;
+    }
+
+    public override bool ExisteAqui(EntradaRespaldo actual) => actual.Existia;
+
+    public override bool YaAplicado(EntradaRespaldo actual) =>
+        Guid.TryParse(actual.Valor, out Guid modo) && modo == MejorRendimiento;
+
+    public override string Describir(EntradaRespaldo estado)
+    {
+        if (!Guid.TryParse(estado.Valor, out Guid modo)) return "desconocido";
+        if (modo == MejorRendimiento) return "Mejor rendimiento";
+        return modo == MejorEficiencia ? "Mejor eficiencia energética" : "Equilibrado";
+    }
+
+    public override string DescribirObjetivo(EntradaRespaldo actual) => "Mejor rendimiento";
+
+    public override void Aplicar(EntradaRespaldo actual) => Plataforma.Energia.PonerModoEnchufado(MejorRendimiento);
+
+    public override void Restaurar(EntradaRespaldo original)
+    {
+        if (!Guid.TryParse(original.Valor, out Guid modo))
+            throw new InvalidDataException("el respaldo del modo de energía está incompleto");
+        Plataforma.Energia.PonerModoEnchufado(modo);
     }
 }
 
@@ -174,22 +232,28 @@ internal sealed class CambioCompresionMemoria : Cambio
     {
     }
 
-    public override bool SeVeAlReiniciar => true;
+    /// <summary>
+    /// SysMain es quien lleva la compresión. Si está parado, Windows contesta que está desactivada aunque la persona no la
+    /// haya tocado nunca: guardar eso como original sería guardar una mentira. Comprobado en un Windows 11 25H2.
+    /// </summary>
+    public static bool SysMainEstaParado() => Plataforma.Servicios.Leer("SysMain") is { EnMarcha: false };
 
     public override EntradaRespaldo Capturar()
     {
         EntradaRespaldo entrada = NuevaEntrada();
-        ResultadoProceso resultado = Ejecutor.PowerShell("(Get-MMAgent -ErrorAction Stop).MemoryCompression");
-        string? respuesta = resultado.Lineas.LastOrDefault();
-        if (resultado.Correcto && respuesta is "True" or "False")
-        {
-            entrada.Existia = true;
-            entrada.Valor = respuesta;
-        }
+        entrada.Valor = SysMainEstaParado() ? null : Leer();
+        entrada.Existia = entrada.Valor is not null;
         return entrada;
     }
 
-    /// <summary>Windows no informa de la compresión si el servicio SysMain está parado: en ese caso no se toca.</summary>
+    private static string? Leer()
+    {
+        ResultadoProceso resultado = Ejecutor.PowerShell("(Get-MMAgent -ErrorAction Stop).MemoryCompression");
+        string? respuesta = resultado.Lineas.LastOrDefault();
+        return resultado.Correcto && respuesta is "True" or "False" ? respuesta : null;
+    }
+
+    /// <summary>Si no se sabe cómo está, no se toca.</summary>
     public override bool ExisteAqui(EntradaRespaldo actual) => actual.Existia;
 
     public override bool YaAplicado(EntradaRespaldo actual) => actual.Valor == "False";
@@ -203,6 +267,10 @@ internal sealed class CambioCompresionMemoria : Cambio
 
     public override void Restaurar(EntradaRespaldo original) =>
         Cambiar(original.Valor == "True" ? "Enable-MMAgent" : "Disable-MMAgent");
+
+    /// <summary>Recién dada la orden, la respuesta de Windows es buena aunque SysMain esté parado.</summary>
+    public override bool EstaRestaurado(EntradaRespaldo actual, EntradaRespaldo original) =>
+        (actual.Valor ?? Leer()) == original.Valor;
 
     private static void Cambiar(string orden)
     {

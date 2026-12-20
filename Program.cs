@@ -78,6 +78,27 @@ internal static class Program
                 case "M6":
                     EjecutarModulo(6, Modulo6Almacenamiento.Limpiezas(equipo), equipo);
                     break;
+                case "M7":
+                    Modulo7Inicio.Menu(equipo);
+                    break;
+                case "O":
+                    Opcionales.Menu(equipo);
+                    break;
+                case "L":
+                    LimpiezaProfunda.Menu(equipo);
+                    break;
+                case "C":
+                    Medicion.Menu();
+                    break;
+                case "U":
+                    Revision.Ejecutar(equipo);
+                    break;
+                case "H":
+                    Reversion.MenuDeshacerUno(equipo);
+                    break;
+                case "T":
+                    Tienda.Menu();
+                    break;
                 case "P":
                     Modulo5Juegos.MenuMpo(equipo);
                     break;
@@ -109,6 +130,7 @@ internal static class Program
         Consola.Linea("  Analizando tu equipo en modo solo lectura. No se cambia nada...", ConsoleColor.DarkGray);
         Equipo equipo = Equipo.Analizar();
         Modulo1Diagnostico.Resumen(equipo);
+        Revision.Avisar(equipo);
         return equipo;
     }
 
@@ -128,12 +150,21 @@ internal static class Program
         Consola.Opcion("M4", "Energía y respuesta");
         Consola.Opcion("M5", "Juegos y gráficos");
         Consola.Opcion("M6", "Almacenamiento y limpieza");
-        Consola.Seccion("Otras opciones");
+        Consola.Opcion("M7", "Apps que se abren al encender el equipo");
+        Consola.Seccion("Opcional (no está en los perfiles)");
+        Consola.Opcion("O", "Ajustes de riesgo: SysMain y Prefetch");
+        Consola.Opcion("L", "Limpieza profunda del disco");
         Consola.Opcion("P", "Solución de parpadeos (MPO)");
         Consola.Opcion("V", "Seguridad VBS e Integridad de memoria (información)");
+        Consola.Seccion("Comprobar y deshacer");
+        Consola.Opcion("C", "Medir antes y después");
+        Consola.Opcion("U", "Ver si una actualización de Windows ha cambiado algo");
+        Consola.Opcion("H", "Deshacer un solo ajuste");
+        Consola.Opcion("R", "Revertir todo al estado original");
+        Consola.Opcion("T", "Volver a instalar una app quitada");
+        Consola.Seccion("Programa");
         Consola.Opcion("D", "Analizar el equipo otra vez");
         Consola.Opcion("S", Motor.Simulacion ? "Apagar el modo simulación" : "Encender el modo simulación");
-        Consola.Opcion("R", "Revertir todo al estado original");
         Consola.Opcion("0", "Salir");
     }
 }

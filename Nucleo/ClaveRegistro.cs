@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security;
 using System.Text.Json;
 using Microsoft.Win32;
 
@@ -31,6 +32,26 @@ internal sealed class RegistroDeWindows : IRegistro
         using RegistryKey raiz = ClaveRegistro.Raiz(deUsuario);
         using RegistryKey? clave = raiz.OpenSubKey(ClaveRegistro.Completa(deUsuario, ruta));
         return clave is not null;
+    }
+
+    public IReadOnlyList<string> Nombres(bool deUsuario, string ruta) =>
+        Enumerar(deUsuario, ruta, clave => clave.GetValueNames());
+
+    public IReadOnlyList<string> Subclaves(bool deUsuario, string ruta) =>
+        Enumerar(deUsuario, ruta, clave => clave.GetSubKeyNames());
+
+    private static string[] Enumerar(bool deUsuario, string ruta, Func<RegistryKey, string[]> leer)
+    {
+        try
+        {
+            using RegistryKey raiz = ClaveRegistro.Raiz(deUsuario);
+            using RegistryKey? clave = raiz.OpenSubKey(ClaveRegistro.Completa(deUsuario, ruta));
+            return clave is null ? [] : leer(clave);
+        }
+        catch (Exception e) when (e is SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return [];
+        }
     }
 
     public void Escribir(bool deUsuario, string ruta, string nombre, object dato, RegistryValueKind tipo)

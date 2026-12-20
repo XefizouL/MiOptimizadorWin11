@@ -17,7 +17,8 @@ internal static class Motor
     /// <summary>En simulación se hace todo menos escribir.</summary>
     public static bool Simulacion { get; set; }
 
-    private sealed record AjusteListo(Ajuste Ajuste, List<Pendiente> Pendientes);
+    /// <param name="YaPuestos">Lo que ya estaba como se quiere: no se toca.</param>
+    private sealed record AjusteListo(Ajuste Ajuste, List<Pendiente> Pendientes, List<Pendiente> YaPuestos);
 
     private sealed record AccionLista(Accion Accion, List<string> Detalle);
 
@@ -37,10 +38,13 @@ internal static class Motor
             foreach (string nota in notas) Consola.Parrafo("- " + nota, 4, ConsoleColor.DarkGray);
         }
 
-        listos.RemoveAll(a => !EstaAceptado(a.Ajuste.Titulo, a.Ajuste.Pregunta(equipo)));
-        limpiezas.RemoveAll(a => !EstaAceptado(a.Accion.Titulo, a.Accion.Pregunta));
+        listos.RemoveAll(a => a.Pendientes.Count > 0 && !EstaAceptado(a.Ajuste.Titulo, a.Ajuste.Pregunta(equipo), []));
+        List<Pendiente> yaPuestos = listos.SelectMany(a => a.YaPuestos).ToList();
+        listos.RemoveAll(a => a.Pendientes.Count == 0);
+        limpiezas.RemoveAll(a => !EstaAceptado(a.Accion.Titulo, a.Accion.Pregunta, a.Detalle));
         if (listos.Count == 0 && limpiezas.Count == 0)
         {
+            AnotarElegidos(yaPuestos);
             Consola.Linea();
             Consola.Bien("No queda nada por cambiar.");
             return Resultado.Correcto;
@@ -71,6 +75,35 @@ internal static class Motor
             return Resultado.NoSeHaHecho;
         }
 
+        Resultado resultado = Realizar(pendientes, limpiezas, reinicio: listos.Exists(a => a.Ajuste.Reinicio));
+        if (resultado != Resultado.NoSeHaHecho) AnotarElegidos(yaPuestos);
+        return resultado;
+    }
+
+    private static void AnotarElegidos(List<Pendiente> yaPuestos)
+    {
+        if (Simulacion || CarpetaDatos.Problema is not null || !Respaldo.Existe) return;
+        try
+        {
+            Respaldo.AbrirOCrear().AnotarElegidos(yaPuestos);
+        }
+        catch (Exception e) when (e is RespaldoInutilizableException or IOException or UnauthorizedAccessException)
+        {
+            Bitacora.Escribir("No se pudo apuntar lo elegido en el respaldo: " + e.Message);
+        }
+    }
+
+    /// <summary>Vuelve a poner cambios que ya se aplicaron una vez y se han perdido. La persona ya ha dicho que sí.</summary>
+    public static Resultado Reponer(List<Pendiente> pendientes, Equipo equipo, bool reinicio)
+    {
+        if (MotivoParaNoCambiar(equipo) is not string motivo) return Realizar(pendientes, [], reinicio);
+        Consola.Error(motivo);
+        return Resultado.NoSeHaHecho;
+    }
+
+    /// <summary>El único camino por el que se escribe: punto de restauración, respaldo y, solo entonces, los cambios.</summary>
+    private static Resultado Realizar(List<Pendiente> pendientes, List<AccionLista> limpiezas, bool reinicio)
+    {
         Respaldo respaldo;
         try
         {
@@ -83,7 +116,7 @@ internal static class Motor
                 Consola.Linea("  Cancelado. No se ha cambiado nada.");
                 return Resultado.NoSeHaHecho;
             }
-            respaldo.GuardarOriginales(pendientes.Select(p => p.Actual));
+            if (hayAlgoQueProteger) respaldo.GuardarOriginales(pendientes.Select(p => p.Actual));
         }
         catch (Exception e) when (e is RespaldoInutilizableException or IOException or UnauthorizedAccessException)
         {
@@ -94,7 +127,7 @@ internal static class Motor
         }
 
         Consola.Seccion("Aplicando");
-        (int hechos, int fallidos) = Aplicar(pendientes);
+        (int hechos, int fallidos) = Aplicar(pendientes, respaldo);
         fallidos += HacerLimpiezas(limpiezas, respaldo);
 
         Consola.Linea();
@@ -104,7 +137,7 @@ internal static class Motor
         {
             Consola.Parrafo($"El estado de antes está en {Rutas.ArchivoRespaldo}. No lo borres: hace falta para revertir.");
         }
-        if (listos.Exists(a => a.Ajuste.Reinicio))
+        if (hechos > 0 && reinicio)
             Consola.Aviso("Reinicia el equipo cuando te venga bien para que todo haga efecto.");
         Bitacora.Escribir($"Terminado: {hechos} aplicados, {fallidos} fallidos.");
         return fallidos > 0 ? Resultado.ConAvisos : Resultado.Correcto;
@@ -113,29 +146,55 @@ internal static class Motor
     private static string Contar(int cuantos, string que) => cuantos == 1 ? $"1 {que}" : $"{cuantos} {que}s";
 
     /// <summary>Aplica los cambios uno a uno. Si uno falla, sigue con los demás. El respaldo ya debe estar guardado.</summary>
-    public static (int Hechos, int Fallidos) Aplicar(IReadOnlyList<Pendiente> pendientes)
+    public static (int Hechos, int Fallidos) Aplicar(IReadOnlyList<Pendiente> pendientes, Respaldo respaldo)
     {
-        int hechos = 0, fallidos = 0;
-        foreach ((Cambio cambio, EntradaRespaldo actual) in pendientes)
+        if (pendientes.Count == 0) return (0, 0);
+        var resultados = new List<(Pendiente Pendiente, bool? Aplicado)>();
+        foreach (Pendiente pendiente in pendientes)
         {
+            (Cambio cambio, EntradaRespaldo actual) = pendiente;
             string detalle = $"{cambio.Ubicacion}: {cambio.Describir(actual)} → {cambio.DescribirObjetivo(actual)}";
             try
             {
                 cambio.Aplicar(actual);
-                if (!cambio.SeVeAlReiniciar && !cambio.YaAplicado(cambio.Capturar()))
+                if (!cambio.YaAplicado(cambio.Capturar()))
                     throw new InvalidOperationException("Windows no ha guardado el cambio");
-                hechos++;
+                resultados.Add((pendiente, true));
                 Consola.Linea("    [OK] " + cambio.Ubicacion, ConsoleColor.Green);
                 Bitacora.Escribir("HECHO  " + detalle);
             }
             catch (Exception e)
             {
-                fallidos++;
+                resultados.Add((pendiente, SigueIgual(cambio, actual) ? false : null));
                 Consola.Linea($"    [X]  {cambio.Ubicacion}: {Explicar(e)}", ConsoleColor.Red);
                 Bitacora.Escribir($"FALLO  {detalle}: {e.Message}");
             }
         }
-        return (hechos, fallidos);
+
+        try
+        {
+            respaldo.AnotarResultados(resultados);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Los originales ya estaban guardados: se puede revertir igual. Solo se pierde el dato para revisar después.
+            Bitacora.Escribir("No se pudo apuntar el resultado en el respaldo: " + e.Message);
+        }
+        int hechos = resultados.Count(r => r.Aplicado == true);
+        return (hechos, resultados.Count - hechos);
+    }
+
+    /// <summary>Un cambio puede dar error y aun así haber hecho una parte. Solo si está igual que antes no hay nada que devolver.</summary>
+    private static bool SigueIgual(Cambio cambio, EntradaRespaldo antes)
+    {
+        try
+        {
+            return cambio.EstaRestaurado(cambio.Capturar(), antes);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>El error en palabras sencillas. Windows 11 impide que otros programas cambien algunos ajustes suyos.</summary>
@@ -167,28 +226,37 @@ internal static class Motor
         return fallidas;
     }
 
-    /// <summary>Lee el estado de cada cosa y se queda solo con lo que de verdad hay que cambiar en este equipo.</summary>
+    /// <summary>Lee el estado de cada cosa y separa lo que hay que cambiar en este equipo de lo que ya está puesto.</summary>
     private static List<AjusteListo> PrepararAjustes(IReadOnlyList<Ajuste> ajustes, Equipo equipo, List<string> notas)
     {
         var listos = new List<AjusteListo>();
         foreach (Ajuste ajuste in ajustes)
         {
-            if (ajuste.Bloqueo(equipo) is string motivo)
+            string? motivo;
+            try
+            {
+                motivo = ajuste.Bloqueo(equipo);
+            }
+            catch (Exception e)
+            {
+                motivo = $"no se puede saber si conviene, así que no se toca ({e.Message})";
+            }
+            if (motivo is not null)
             {
                 notas.Add($"{ajuste.Titulo}: {motivo}");
                 continue;
             }
 
             var pendientes = new List<Pendiente>();
-            int existentes = 0, ilegibles = 0;
+            var yaPuestos = new List<Pendiente>();
+            int ilegibles = 0;
             foreach (Cambio cambio in ajuste.Cambios)
             {
                 try
                 {
                     EntradaRespaldo actual = cambio.Capturar();
                     if (!cambio.ExisteAqui(actual)) continue;
-                    existentes++;
-                    if (!cambio.YaAplicado(actual)) pendientes.Add(new Pendiente(cambio, actual));
+                    (cambio.YaAplicado(actual) ? yaPuestos : pendientes).Add(new Pendiente(cambio, actual));
                 }
                 catch (Exception e)
                 {
@@ -197,8 +265,9 @@ internal static class Motor
                 }
             }
 
-            if (pendientes.Count > 0) listos.Add(new AjusteListo(ajuste, pendientes));
-            else if (existentes > 0) notas.Add($"{ajuste.Titulo}: ya está así");
+            if (pendientes.Count + yaPuestos.Count > 0) listos.Add(new AjusteListo(ajuste, pendientes, yaPuestos));
+            if (pendientes.Count > 0) continue;
+            if (yaPuestos.Count > 0) notas.Add($"{ajuste.Titulo}: ya está así");
             else if (ilegibles == 0) notas.Add($"{ajuste.Titulo}: no existe o no está disponible en este equipo");
         }
         return listos;
@@ -223,11 +292,12 @@ internal static class Motor
         return listas;
     }
 
-    private static bool EstaAceptado(string titulo, string? pregunta)
+    private static bool EstaAceptado(string titulo, string? pregunta, List<string> detalle)
     {
         if (pregunta is null) return true;
         Consola.Seccion("¿Lo quieres? " + titulo);
         Consola.Parrafo(pregunta, 4);
+        foreach (string linea in detalle) Consola.Parrafo("- " + linea, 4, ConsoleColor.Cyan);
         return Consola.Confirmar("¿Lo incluyo?", sinNadie: false);
     }
 
@@ -235,7 +305,7 @@ internal static class Motor
     {
         Consola.Titulo("VISTA PREVIA: lo que cambiaría en tu equipo");
         int modulo = 0;
-        foreach ((Ajuste ajuste, List<Pendiente> pendientes) in listos)
+        foreach ((Ajuste ajuste, List<Pendiente> pendientes, _) in listos)
         {
             if (ajuste.Modulo != modulo)
             {

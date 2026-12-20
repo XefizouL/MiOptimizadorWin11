@@ -20,6 +20,11 @@ internal sealed class Ajuste
     public required Perfil Perfiles { get; init; }
     public required IReadOnlyList<Cambio> Cambios { get; init; }
 
+    /// <summary>
+    /// Los ajustes con el mismo grupo se deshacen juntos, porque por separado harían daño. Si es null, se deshace solo.
+    /// </summary>
+    public string? Grupo { get; init; }
+
     /// <summary>true si no hace efecto hasta reiniciar o volver a iniciar sesión.</summary>
     public bool Reinicio { get; init; }
 

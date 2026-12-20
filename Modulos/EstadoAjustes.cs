@@ -48,7 +48,7 @@ internal static class EstadoAjustes
             }
         }
 
-        string marca = existentes == 0 ? "[no existe aquí]"
+        string marca = existentes == 0 ? "[no disponible aquí]"
             : puestos == existentes ? "[puesto]"
             : puestos == 0 ? "[sin poner]"
             : "[a medias]";

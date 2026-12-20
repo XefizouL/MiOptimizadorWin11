@@ -7,6 +7,25 @@ internal static class Modulo6Almacenamiento
 {
     private const string Sensor = @"Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy";
 
+    /// <summary>
+    /// Los dos ajustes se deshacen juntos: si solo se quitaran los límites, el Sensor seguiría encendido y vaciaría la
+    /// papelera y OneDrive.
+    /// </summary>
+    private const string SensorCompleto = "Sensor de almacenamiento, encendido solo para los temporales";
+
+    private const string LimiteDeOneDrive = "ConfigStorageSenseCloudContentDehydrationThreshold";
+
+    /// <summary>
+    /// El límite de OneDrive es de todo el equipo y el Sensor es de cada cuenta: si otra lo encendió con este programa, al
+    /// quitar el límite su Sensor empezaría a vaciar OneDrive.
+    /// </summary>
+    public static bool LoNecesitaOtraCuenta(EntradaRespaldo entrada, Respaldo respaldo) =>
+        entrada.Id.EndsWith("|" + LimiteDeOneDrive, StringComparison.OrdinalIgnoreCase)
+        && respaldo.Entradas.Any(otra => otra.Id.EndsWith(Sensor + "|01", StringComparison.OrdinalIgnoreCase)
+            && otra.Aplicado != false
+            && otra.UsuarioSid != Sesion.Actual.Sid
+            && Sesion.Existe(otra.UsuarioSid));
+
     public static List<Ajuste> Ajustes() =>
     [
         new Ajuste
@@ -22,6 +41,7 @@ internal static class Modulo6Almacenamiento
         {
             Modulo = 6,
             Titulo = "Que el Sensor de almacenamiento solo toque los temporales",
+            Grupo = SensorCompleto,
             Explicacion = "De fábrica, el Sensor también vacía la papelera y deja solo en Internet los archivos de OneDrive que no abras en 30 días. Con esto no toca ni la papelera, ni Descargas, ni OneDrive.",
             Perfiles = Perfil.Ambos,
             Bloqueo = _ => ElSensorYaEstaEncendido()
@@ -32,13 +52,14 @@ internal static class Modulo6Almacenamiento
                 Hacer.EnUsuario(Sensor, "08", 0), // papelera
                 Hacer.EnUsuario(Sensor, "32", 0), // Descargas
                 Hacer.EnEquipo(@"SOFTWARE\Policies\Microsoft\Windows\StorageSense",
-                    "ConfigStorageSenseCloudContentDehydrationThreshold", 0), // OneDrive: nunca
+                    LimiteDeOneDrive, 0), // OneDrive: nunca
             ],
         },
         new Ajuste
         {
             Modulo = 6,
             Titulo = "Encender el Sensor de almacenamiento para los temporales",
+            Grupo = SensorCompleto,
             Explicacion = "Windows borrará los archivos temporales una vez al mes.",
             Perfiles = Perfil.Ambos,
             Pregunta = equipo => equipo.EsHome && !ElSensorYaEstaEncendido()
@@ -112,30 +133,12 @@ internal static class Modulo6Almacenamiento
 
     private static bool ElSensorYaEstaEncendido() => Plataforma.Registro.Leer(true, Sensor, "01")?.Dato is 1;
 
-    private static List<string> ContarTemporales()
-    {
-        var detalle = new List<string>();
-        foreach (string carpeta in Limpieza.Carpetas())
-        {
-            ResumenLimpieza resumen = Limpieza.Recorrer(carpeta, borrar: false);
-            if (resumen.Archivos > 0) detalle.Add($"{carpeta}: hasta {resumen.Archivos} archivos, {Megas(resumen.Bytes)} MB");
-        }
-        return detalle;
-    }
+    private static List<string> ContarTemporales() =>
+        Limpieza.Carpetas().SelectMany(carpeta => Limpieza.Contar(carpeta)).ToList();
 
     private static string BorrarTemporales()
     {
-        int archivos = 0, enUso = 0;
-        long bytes = 0;
-        foreach (string carpeta in Limpieza.Carpetas())
-        {
-            ResumenLimpieza resumen = Limpieza.Recorrer(carpeta, borrar: true);
-            archivos += resumen.Archivos;
-            enUso += resumen.EnUso;
-            bytes += resumen.Bytes;
-        }
-        return $"{archivos} archivos borrados, {Megas(bytes)} MB liberados ({enUso} estaban en uso y se han dejado)";
+        List<ResumenLimpieza> hechas = Limpieza.Carpetas().ConvertAll(carpeta => Limpieza.Recorrer(carpeta, borrar: true));
+        return new ResumenLimpieza(hechas.Sum(h => h.Archivos), hechas.Sum(h => h.Bytes), hechas.Sum(h => h.EnUso)).Explicar();
     }
-
-    private static string Megas(long bytes) => (bytes / 1048576.0).ToString("N0");
 }

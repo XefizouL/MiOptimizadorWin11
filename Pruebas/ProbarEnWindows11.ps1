@@ -3,9 +3,11 @@
     Prueba completa de MiOptimizadorWin11.exe en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
-    Recorre el menú, simula, y después aplica y revierte los dos perfiles: el Seguro, y el Gaming contestando que sí a todo,
-    también a quitar apps y a borrar temporales. Tras cada paso mira cómo ha quedado Windows desde fuera, con PowerShell, sin
-    fiarse de lo que diga el programa, y comprueba que lo importante sigue funcionando.
+    Recorre el menú, simula y aplica y revierte el perfil Seguro. Después prueba lo que no está en los perfiles: las apps de
+    inicio, SysMain y Prefetch, la revisión, deshacer un solo ajuste, la medición, la Tienda y la limpieza profunda. Al final
+    aplica y revierte el perfil Gaming contestando que sí a todo, también a quitar apps y a borrar temporales. Tras cada paso
+    mira cómo ha quedado Windows desde fuera, con PowerShell, sin fiarse de lo que diga el programa, y comprueba que lo
+    importante sigue funcionando.
 
     Cambia Windows de verdad, así que solo funciona dentro de una máquina virtual. Si es tuya, crea antes un punto de
     control en Hyper-V para poder volver atrás. Dentro de la máquina virtual, abre PowerShell como administrador y escribe:
@@ -75,11 +77,15 @@ function Leer-Windows {
     $foto = @{}
     $actual = 'HKCU\Software\Microsoft\Windows\CurrentVersion'
     $control = 'HKLM\SYSTEM\CurrentControlSet\Control'
+    $deTodos = 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion'
     'HKLM\SOFTWARE\Policies', 'HKCU\Software\Policies', 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies',
-    "$actual\StorageSense" | ForEach-Object { Leer-Clave $foto $_ -Entera }
+    "$actual\StorageSense", "$actual\Explorer\StartupApproved", "$deTodos\Explorer\StartupApproved" |
+        ForEach-Object { Leer-Clave $foto $_ -Entera }
     "$actual\ContentDeliveryManager", "$actual\Explorer\Advanced", "$actual\Explorer\Serialize", "$actual\SearchSettings",
     "$actual\BackgroundAccessApplications", "$actual\GameDVR", 'HKCU\System\GameConfigStore', 'HKCU\Software\Microsoft\GameBar',
     'HKCU\Software\Microsoft\DirectX\UserGpuPreferences', 'HKCU\Control Panel\Desktop', 'HKLM\SOFTWARE\Microsoft\Windows\Dwm',
+    "$actual\Run", "$deTodos\Run", 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
+    "$control\Session Manager\Memory Management\PrefetchParameters",
     "$control\FileSystem", "$control\PriorityControl", "$control\Power\PowerThrottling", "$control\GraphicsDrivers" |
         ForEach-Object { Leer-Clave $foto $_ }
 
@@ -100,10 +106,11 @@ function Leer-Windows {
 }
 
 # Windows cambia algunos servicios por su cuenta, por ejemplo mientras se actualiza, y anota quién ha sido en el evento
-# 7040. Lo que solo ha cambiado su propia cuenta (SYSTEM) no es cosa del programa.
+# 7040. Lo que solo han cambiado sus cuentas de servicio (SYSTEM, LOCAL SERVICE y NETWORK SERVICE) no es cosa del programa,
+# que trabaja con la cuenta de la persona.
 function Leer-CambiosDeWindows {
     $eventos = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 7040; StartTime = $comienzo } -ErrorAction SilentlyContinue)
-    $deOtros = @($eventos | Where-Object { $_.UserId.Value -ne 'S-1-5-18' } | ForEach-Object { "servicio:$($_.Properties[3].Value)" })
+    $deOtros = @($eventos | Where-Object { $_.UserId.Value -notin 'S-1-5-18', 'S-1-5-19', 'S-1-5-20' } | ForEach-Object { "servicio:$($_.Properties[3].Value)" })
     $eventos | ForEach-Object { "servicio:$($_.Properties[3].Value)" } | Where-Object { $deOtros -notcontains $_ } | Sort-Object -Unique
 }
 
@@ -143,8 +150,8 @@ function Abrir-Configuracion([string] $Pagina) {
     Start-Process "ms-settings:$Pagina"
 }
 
-# Espera a que aparezca en Configuración algo con uno de esos nombres internos, que son iguales en todos los idiomas.
-function Esperar-EnConfiguracion([string[]] $Nombres) {
+# Espera a que aparezca en una app algo con uno de esos nombres internos, que son iguales en todos los idiomas.
+function Esperar-EnPantalla([string[]] $Nombres) {
     $deUnaApp = New-Object Windows.Automation.PropertyCondition ($enPantalla::ClassNameProperty), 'ApplicationFrameWindow'
     foreach ($intento in 1..60) {
         Start-Sleep -Milliseconds 500
@@ -163,20 +170,20 @@ function Esperar-EnConfiguracion([string[]] $Nombres) {
 
 function Probar-AppsInstaladas {
     Abrir-Configuracion 'appsfeatures'
-    if (@(Esperar-EnConfiguracion 'AppOptionsButton').Count) { 'funciona' } else { 'no sale ninguna app en la lista' }
+    if (@(Esperar-EnPantalla 'AppOptionsButton').Count) { 'funciona' } else { 'no sale ninguna app en la lista' }
 }
 
 # La enciende con su botón, espera a que Windows la dé por encendida y la deja como estaba.
 function Probar-LuzNocturna {
     Abrir-Configuracion 'nightlight'
     $encender, $apagar = 'On', 'Off' | ForEach-Object { "SystemSettings_Display_BlueLight_ManualToggle${_}_Button" }
-    $boton = @(Esperar-EnConfiguracion $encender, $apagar)[0]
+    $boton = @(Esperar-EnPantalla $encender, $apagar)[0]
     if (-not $boton) { return 'no sale el botón' }
     if (-not $boton.Current.IsEnabled) { return 'Windows no la ofrece con esta pantalla' }
     $alEmpezar = $boton.Current.AutomationId
     foreach ($siguiente in ($encender, $apagar -ne $alEmpezar)[0], $alEmpezar) {
         $boton.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-        $boton = @(Esperar-EnConfiguracion $siguiente)[0]
+        $boton = @(Esperar-EnPantalla $siguiente)[0]
         if (-not $boton) { return 'el botón no hace nada' }
     }
     'funciona'
@@ -228,7 +235,7 @@ function Comprobar-Windows([string] $Cuando) {
 # Sin opción se abre el menú, y las teclas son lo que escribiría una persona.
 function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
     Write-Host "`n########## MiOptimizadorWin11.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
-    $lineas = if ($Opcion) { & $Exe $Opcion } else { $Teclas | & $Exe }
+    $lineas = if ($Opcion) { $Teclas | & $Exe $Opcion } else { $Teclas | & $Exe }
     $codigo = $LASTEXITCODE
     $lineas | Out-Host
     [pscustomobject]@{ Codigo = $codigo; Texto = $lineas -join "`n" }
@@ -315,6 +322,217 @@ function Revertir-Perfil([hashtable] $Ronda) {
     Comprobar-Windows "después de revertir el perfil $perfil"
 }
 
+# ---------- Lo que no está en los perfiles ----------
+
+$misApps = Join-Path $env:ProgramFiles 'Prueba de MiOptimizadorWin11'
+$runMio = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$runDeTodos = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run'
+$accesoDirecto = Join-Path ([Environment]::GetFolderPath('Startup')) 'Prueba C.lnk'
+$marcasMias = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+$marcasDeTodos = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved'
+$prefetch = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters'
+
+# Tres programas inventados, uno en cada sitio donde mira Windows. Solo apuntan que se han abierto.
+function Crear-AppsDeInicio {
+    New-Item -ItemType Directory -Force $misApps | Out-Null
+    foreach ($nombre in 'Prueba A', 'Prueba B', 'Prueba C') {
+        Add-Type -OutputType WindowsApplication -OutputAssembly "$misApps\$nombre.exe" -TypeDefinition @"
+            [assembly: System.Reflection.AssemblyTitle("$nombre")]
+            class $($nombre -replace ' ') {
+                static void Main(string[] opciones) {
+                    System.IO.File.AppendAllText(System.IO.Path.GetTempPath() + "$nombre abierta.txt", "x");
+                    if (opciones.Length > 0) System.Threading.Thread.Sleep(600000);
+                }
+            }
+"@
+    }
+    Set-ItemProperty $runMio 'Prueba A' "`"$misApps\Prueba A.exe`""
+    Set-ItemProperty $runDeTodos 'Prueba B' "$misApps\Prueba B.exe" # Sin comillas y con espacios, como hacen algunas.
+    $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut($accesoDirecto)
+    $acceso.TargetPath = "$misApps\Prueba C.exe"
+    $acceso.Save()
+}
+
+function Borrar-AppsDeInicio {
+    Remove-ItemProperty $runMio 'Prueba A'
+    Remove-ItemProperty $runDeTodos 'Prueba B'
+    Remove-Item $accesoDirecto, "$env:TEMP\Prueba ? abierta.txt" -ErrorAction SilentlyContinue
+    Remove-Item $misApps -Recurse
+}
+
+function Leer-Marca([string] $App) {
+    $clave = @{ 'Prueba A' = "$marcasMias\Run"; 'Prueba B' = "$marcasDeTodos\Run32"; 'Prueba C' = "$marcasMias\StartupFolder" }[$App]
+    $nombre = if ($App -eq 'Prueba C') { 'Prueba C.lnk' } else { $App }
+    , (Get-ItemProperty -LiteralPath $clave -ErrorAction SilentlyContinue).$nombre
+}
+
+# Cómo las ve Windows en Configuración > Aplicaciones > Inicio: On u Off.
+function Leer-InterruptoresDeInicio {
+    Abrir-Configuracion 'startupapps'
+    $conInterruptor = New-Object Windows.Automation.PropertyCondition ($enPantalla::IsTogglePatternAvailableProperty), $true
+    $estados = @{}
+    foreach ($intento in 1..60) {
+        Start-Sleep -Milliseconds 500
+        try {
+            foreach ($interruptor in $enPantalla::RootElement.FindAll('Descendants', $conInterruptor)) {
+                if ($interruptor.Current.Name -notlike 'Prueba ?') { continue }
+                $estados[$interruptor.Current.Name] = "$($interruptor.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern).Current.ToggleState)"
+            }
+        }
+        catch { } # La ventana ha cambiado mientras se miraba: se vuelve a mirar.
+        if ($estados.Count -eq 3) { break }
+    }
+    Cerrar-App SystemSettings
+    $estados
+}
+
+# Esas listas cambian de orden, así que primero se mira qué número tiene lo que se busca.
+function Elegir-DeLaLista([string] $Menu, [string] $Que) {
+    $lista = Usar-Programa -Teclas $Menu, '0', '', '0'
+    if ($lista.Texto -notmatch "\[(\d+)\]\s+$([regex]::Escape($Que))") { throw "«$Que» no sale en la lista de la opción $Menu" }
+    Usar-Programa -Teclas $Menu, $matches[1], 'S', '', '0', '', '0'
+}
+
+function Probar-Inicio {
+    Start-Process "$misApps\Prueba A.exe" 'quedarse'
+    $lista = (Usar-Programa -Teclas 'M7', '0', '', '0').Texto
+    Cerrar-App 'Prueba A'
+    $salen = @('Prueba A', 'Prueba B', 'Prueba C' | Where-Object { $lista -match "$_  \[se abre sola\]" })
+    Comprobar-Que 'Inicio: encuentra las apps de los tres sitios y dice cuánta memoria usa la que está abierta' (
+        $salen.Count -eq 3 -and $lista -match 'Prueba A  .*\n.*usa \d+ MB de RAM') ($salen -join ', ')
+    if ((Get-Item 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run').GetValue('SecurityHealth')) {
+        Comprobar-Que 'Inicio: no deja apagar la seguridad de Windows' ($lista -match 'SecurityHealth  \[se abre sola, no tocar\]')
+    }
+
+    $antes = Leer-Windows
+    'Prueba A', 'Prueba B', 'Prueba C' | ForEach-Object { Elegir-DeLaLista 'M7' $_ | Out-Null }
+    $ahora = Leer-Windows
+    $marcas = 'Prueba A', 'Prueba B', 'Prueba C' | ForEach-Object { $marca = Leer-Marca $_; "$($marca.Count)/$($marca[0])" }
+    $tocado = @(Comparar-Fotos $antes $ahora | Where-Object { $_ -notmatch 'StartupApproved' })
+    Comprobar-Que 'Inicio: apaga las tres con la marca de Windows, sin borrarlas de su sitio' (
+        @($marcas -eq '12/3').Count -eq 3 -and $tocado.Count -eq 0 -and (Test-Path $accesoDirecto)) (
+        "marcas: $($marcas -join ', ')" + $(if ($tocado) { '; distinto: ' + (Explicar-Diferencias $tocado $antes $ahora) }))
+    $estados = Leer-InterruptoresDeInicio
+    Comprobar-Que 'Inicio: en Configuración también salen apagadas' (@(@($estados.Values) -eq 'Off').Count -eq 3) (
+        ($estados.Keys | Sort-Object | ForEach-Object { "${_}: $($estados[$_])" }) -join ', ')
+
+    Elegir-DeLaLista 'M7' 'Prueba B' | Out-Null
+    Comprobar-Que 'Inicio: al volver a encender una, no queda ni rastro de la marca' ($null -eq (Leer-Marca 'Prueba B'))
+}
+
+function Probar-OpcionalesYRevision {
+    Usar-Programa -Teclas 'O', 'S', 'S', 'S', '', 'M3', 'S', 'S', '', '0' | Out-Null
+    $aplicado = Leer-Windows
+    $guardado = (Get-Content $respaldo -Raw -Encoding UTF8 | ConvertFrom-Json).Entradas
+    $sysMain = $guardado | Where-Object Id -eq 'servicio:SysMain'
+    $tarea = ($guardado | Where-Object TareaHabilitada | Select-Object -First 1).Id -replace '^tarea:'
+    Comprobar-Que 'Opcionales: SysMain queda parado y deshabilitado, y guarda cómo estaba' (
+        (Get-Service SysMain).Status -eq 'Stopped' -and $aplicado['servicio:SysMain'] -like 'inicio 4,*' -and
+        $sysMain.InicioServicio -eq 2 -and $sysMain.EstabaEnMarcha) "antes: inicio $($sysMain.InicioServicio), en marcha $($sysMain.EstabaEnMarcha)"
+    Comprobar-Que 'Opcionales: EnablePrefetcher queda a 0 y guarda el valor anterior' (
+        (Get-ItemProperty $prefetch).EnablePrefetcher -eq 0 -and ($guardado | Where-Object Id -like '*|EnablePrefetcher').Valor -eq '3')
+
+    $revisar = Usar-Programa '--revisar'
+    Comprobar-Que '--revisar dice que todo sigue como se dejó' ($revisar.Codigo -eq 0 -and $revisar.Texto -match 'Siguen como los dejaste: \d+') (
+        "código $($revisar.Codigo)")
+
+    # Lo que hace a veces una actualización de Windows: volver a encender cosas por su cuenta.
+    Set-Service SysMain -StartupType Automatic
+    Start-Service SysMain
+    Set-ItemProperty $prefetch 'EnablePrefetcher' 3
+    Enable-ScheduledTask -TaskPath "$(Split-Path $tarea)\" -TaskName (Split-Path $tarea -Leaf) | Out-Null
+    Set-ItemProperty "$marcasMias\Run" 'Prueba A' ([byte[]] (2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)) -Type Binary
+    $cambiado = Leer-Windows
+    $revisar = Usar-Programa '--revisar'
+    $vistos = @('Servicio SysMain', 'EnablePrefetcher', $tarea, 'App de inicio: Prueba A' |
+            Where-Object { ($revisar.Texto -split 'Han cambiado')[1] -match [regex]::Escape($_) })
+    Comprobar-Que '--revisar encuentra lo que ha vuelto a encenderse, y solo eso' (
+        $revisar.Codigo -eq 4 -and $vistos.Count -eq 4 -and $revisar.Texto -match 'Han cambiado \(4\)') (
+        "código $($revisar.Codigo): $($vistos -join ', ')")
+    # La orden para scripts y tareas programadas, escrita como dice el README.
+    Push-Location (Split-Path $Exe)
+    cmd.exe /c "$(Split-Path $Exe -Leaf) --revisar < NUL" | Out-Null
+    $sinNadie = $LASTEXITCODE
+    Pop-Location
+    Comprobar-Que '--revisar no cambia nada si no hay nadie para contestar' (
+        $sinNadie -eq 4 -and @(Comparar-Fotos $cambiado (Leer-Windows)).Count -eq 0) "código $sinNadie"
+
+    $reponer = Usar-Programa -Teclas 'U', 'S', '', '0'
+    $diferencias = @(Comparar-Fotos $aplicado (Leer-Windows) | Where-Object { $_ -notlike '*|Prueba A' }) # La marca lleva la hora.
+    Comprobar-Que 'El menú avisa al abrirse, y la opción U lo repone con una sola respuesta' (
+        $reponer.Texto -match 'ahora no están puestos: 4' -and $diferencias.Count -eq 0 -and (Leer-Marca 'Prueba A')[0] -eq 3 -and
+        (Get-Service SysMain).Status -eq 'Stopped') ($diferencias -join '; ')
+    Comprobar-Que '--revisar queda conforme después de reponer' ((Usar-Programa '--revisar').Codigo -eq 0)
+
+    Elegir-DeLaLista 'H' 'Desactivar SysMain' | Out-Null
+    $ahora = Leer-Windows
+    $diferencias = @(Comparar-Fotos $aplicado $ahora | Where-Object { $_ -notlike '*|Prueba A' } | Sort-Object)
+    Comprobar-Que 'Deshacer uno: SysMain vuelve a estar en marcha y lo demás sigue igual' (
+        (Get-Service SysMain).Status -eq 'Running' -and $ahora['servicio:SysMain'] -like 'inicio 2,*' -and
+        @($diferencias | Where-Object { $_ -notin 'servicio:SysMain', 'memoria:compresion' }).Count -eq 0) ($diferencias -join '; ')
+}
+
+function Probar-MedicionYTienda {
+    Usar-Programa -Teclas 'C', 'S', '', '0' | Out-Null
+    $medida = Get-Content "$datos\medicion_antes.json" -Raw | ConvertFrom-Json
+    $segunda = Usar-Programa -Teclas 'C', 'N', '', '0'
+    $evento = Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Diagnostics-Performance/Operational'; Id = 100 } -MaxEvents 1 -ErrorAction SilentlyContinue
+    $arranque = if ($evento) { ([xml]$evento.ToXml()).Event.EventData.Data | Where-Object Name -eq 'BootTime' | ForEach-Object '#text' }
+    Comprobar-Que 'Medición: guarda el antes, lo compara y lee lo que tardó el arranque' (
+        $medida.Procesos -gt 20 -and $medida.MemoriaPrivada -gt 100MB -and $medida.DiscoLibre -gt 0 -and "$($medida.ArranqueMs)" -eq "$arranque" -and
+        $segunda.Texto -match 'Diferencia') "procesos $($medida.Procesos), RAM $([int]($medida.MemoriaPrivada / 1MB)) MB, arranque $($medida.ArranqueMs) ms"
+
+    if ($funcionaba['Microsoft Store'] -ne 'funciona') { return }
+    Cerrar-App WinStore.App
+    Usar-Programa -Teclas 'T', '4', '0', '', '0' | Out-Null
+    $titulo = @(Esperar-EnPantalla 'ProductIdentityTitle')[0].Current.Name
+    Comprobar-Que 'Tienda: abre la página de la app elegida' ($titulo -match 'Solitaire') $titulo
+    Cerrar-App WinStore.App
+}
+
+function Probar-LimpiezaProfunda {
+    if ((New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired) {
+        $resumen.Add('[----] Limpieza profunda no se ha podido probar: Windows tiene una actualización esperando a que se reinicie')
+        return
+    }
+    $viejo, $deHoy = 'viejo', 'de-hoy' | ForEach-Object { "$env:windir\SoftwareDistribution\Download\prueba-$_.bin" }
+    $grafico = Join-Path (New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\D3DSCache\prueba") 'prueba.bin'
+    New-Item -ItemType File -Force $viejo, $deHoy, $grafico | Out-Null
+    (Get-Item $viejo).CreationTime = (Get-Item $viejo).LastWriteTime = (Get-Date).AddDays(-3)
+    Start-Service wuauserv
+    $antes = Leer-Windows
+    $puntos = @(Leer-Puntos).Count
+
+    # Hay como mucho tres preguntas. Las S que sobren solo encienden y apagan la simulación en el menú antes de salir.
+    $salida = Usar-Programa -Teclas 'L', 'N', 'S', 'S', 'S', 'S', '0'
+    $hechas = @([regex]::Matches($salida.Texto, '\[OK\] ((Borrar|Vaciar) .*?:.*)') | ForEach-Object { $_.Groups[1].Value.Trim() })
+    Comprobar-Que 'Limpieza profunda: borra las descargas viejas y los gráficos, y respeta lo de hoy' (
+        -not (Test-Path $viejo) -and (Test-Path $deHoy) -and -not (Test-Path $grafico) -and $salida.Texto -notmatch '\[X\]') ($hechas -join '; ')
+    $diferencias = @(Comparar-Fotos $antes (Leer-Windows))
+    Comprobar-Que 'Limpieza profunda: Windows Update queda en marcha, como estaba, y no cambia ningún ajuste' (
+        (Get-Service wuauserv).Status -eq 'Running' -and $diferencias.Count -eq 0 -and @(Leer-Puntos).Count -eq $puntos) ($diferencias -join '; ')
+    Remove-Item $deHoy
+}
+
+function Probar-LoDemas {
+    Leer-InterruptoresDeInicio | Out-Null # La primera vez, esa página de Configuración crea carpetas en el Registro.
+    $antes = Leer-Windows
+    Probar-Inicio
+    Probar-OpcionalesYRevision
+    Probar-MedicionYTienda
+    Probar-LimpiezaProfunda
+    $salida = Usar-Programa '--revertir'
+    foreach ($intento in 1..30) {
+        if ((Get-Service DiagTrack).Status -eq 'Running') { break }
+        Start-Sleep -Seconds 1
+    }
+    $final = Leer-Windows
+    $diferencias = @(Comparar-Fotos $antes $final)
+    Comprobar-Que 'Al revertir, las apps de inicio, SysMain, Prefetch y lo demás están igual que al principio' (
+        $salida.Codigo -eq 0 -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo)) (Explicar-Diferencias $diferencias $antes $final)
+    Comprobar-Windows 'después de probar lo que no está en los perfiles'
+}
+
 Start-Transcript -Path (Join-Path $PSScriptRoot 'resultado.log') -Append:$Seguir | Out-Null
 trap { Write-Host "La prueba se ha parado por un error: $_ $($_.InvocationInfo.PositionMessage)" -ForegroundColor Red; break }
 
@@ -328,6 +546,9 @@ if ($Seguir) {
     $ronda = $guardada.Ronda
     Write-Host 'Sigo con la prueba. Espero un minuto a que Windows termine de arrancar...'
     Start-Sleep -Seconds 60
+    $abiertas = @('Prueba A', 'Prueba B', 'Prueba C' | Where-Object { Test-Path "$env:TEMP\$_ abierta.txt" })
+    Comprobar-Que 'Inicio: al reiniciar se abren las apps activadas y no la apagada' ("$abiertas" -eq 'Prueba B Prueba C') "se han abierto: $($abiertas -join ', ')"
+    Comprobar-Que 'Opcionales: SysMain sigue parado después de reiniciar' ((Get-Service SysMain).Status -eq 'Stopped')
     Revertir-Perfil $ronda
 }
 else {
@@ -383,7 +604,12 @@ else {
 
     Revertir-Perfil (Aplicar-Perfil 'Seguro' -Opcion '--aplicar-seguro')
 
-    # ---------- 4. Perfil Gaming, contestando que sí a todo ----------
+    # ---------- 4. Lo que no está en los perfiles ----------
+
+    Crear-AppsDeInicio
+    Probar-LoDemas
+
+    # ---------- 5. Perfil Gaming, contestando que sí a todo ----------
 
     $sobrantes = 'Microsoft.BingNews', 'Microsoft.BingWeather', 'Microsoft.Getstarted', 'Microsoft.MicrosoftSolitaireCollection',
         'Microsoft.People', 'Microsoft.WindowsFeedbackHub', 'Microsoft.GetHelp'
@@ -405,7 +631,14 @@ else {
         @(Test-Path $viejos) -notcontains $true -and @(Test-Path $deHoy) -notcontains $false)
     Remove-Item $deHoy -ErrorAction SilentlyContinue
 
+    # Encima, los opcionales y una app de inicio apagada: así se prueba también que todo junto se revierte bien.
+    Usar-Programa -Teclas 'O', 'S', 'S', 'S', '', '0' | Out-Null
+    Elegir-DeLaLista 'M7' 'Prueba A' | Out-Null
+    $ronda.Aplicado = Leer-Windows
+    $ronda.Guardado = @((Get-Content $respaldo -Raw -Encoding UTF8 | ConvertFrom-Json).Entradas.Id)
+
     if ($Reiniciar) {
+        Remove-Item "$env:TEMP\Prueba ? abierta.txt" -ErrorAction SilentlyContinue
         @{ Resumen = $resumen; Comienzo = $comienzo; Funcionaba = $funcionaba; Ronda = $ronda } | Export-Clixml $aMedias -Depth 5
         $cuenta = "$env:USERDOMAIN\$env:USERNAME"
         Register-ScheduledTask -TaskName $tareaParaSeguir -Force `
@@ -420,6 +653,8 @@ else {
     }
     Revertir-Perfil $ronda
 }
+
+Borrar-AppsDeInicio
 
 # ---------- Resultado ----------
 

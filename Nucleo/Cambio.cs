@@ -20,11 +20,11 @@ internal abstract class Cambio
     /// <summary>Dónde está lo que se cambia, para enseñarlo en la vista previa.</summary>
     public string Ubicacion { get; }
 
+    /// <summary>Qué deja puesto, en un texto corto y fijo. Distingue dos cambios sobre lo mismo, como las opciones de MPO.</summary>
+    public virtual string Objetivo => "aplicado";
+
     /// <summary>true si el ajuste es de la persona y no de todo el equipo.</summary>
     public virtual bool EsDeUsuario => false;
-
-    /// <summary>true si Windows sigue enseñando el valor antiguo hasta reiniciar: entonces no se puede comprobar al momento.</summary>
-    public virtual bool SeVeAlReiniciar => false;
 
     /// <summary>Lee el estado actual sin cambiar nada.</summary>
     public abstract EntradaRespaldo Capturar();

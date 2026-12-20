@@ -21,6 +21,7 @@ public sealed class PruebasLineaDeComandos : PruebaSimulada
     public void Estado_no_cambia_nada()
     {
         Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--estado"], DeMesa));
+        Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--revisar"], DeMesa)); // Sin respaldo no hay qué revisar.
 
         Assert.Empty(Windows.Sucesos);
         Assert.False(Respaldo.Existe);

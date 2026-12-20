@@ -32,6 +32,15 @@ internal sealed class Sesion
 
     public bool EsLaMismaCuenta { get; }
 
+    /// <summary>true si esa cuenta sigue en este equipo. Cuando su carpeta se estropea, Windows la apunta con «.bak».</summary>
+    public static bool Existe(string? sid)
+    {
+        const string cuentas = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\";
+        return sid == Actual.Sid
+            || Plataforma.Registro.ExisteClave(false, cuentas + sid)
+            || Plataforma.Registro.ExisteClave(false, cuentas + sid + ".bak");
+    }
+
     private static Sesion Detectar()
     {
         using WindowsIdentity propia = WindowsIdentity.GetCurrent();

@@ -109,8 +109,8 @@ internal static class Modulo1Diagnostico
     {
         Consola.Seccion("QUÉ PUEDES HACER");
         Consola.Parrafo("1. Cerrar una app libera su memoria ahora. Quitarla del arranque evita que vuelva a abrirse sola.", 4);
-        Consola.Parrafo("2. Para quitarla del arranque: Ctrl + Mayús + Esc > Aplicaciones de arranque > clic derecho " +
-            "en la app > Deshabilitar. Ahí está también la lista completa, por si aquí falta alguna.", 4);
+        Consola.Parrafo("2. Para quitarla del arranque usa la opción M7. También puedes hacerlo tú: Ctrl + Mayús + Esc > " +
+            "Aplicaciones de arranque > clic derecho en la app > Deshabilitar.", 4);
         Consola.Parrafo("3. WebView2 no se desinstala: muchas apps dejarían de funcionar. Para que gaste menos, cierra " +
             "o quita del arranque la app que lo usa.", 4);
         Consola.Parrafo("4. No cierres lo marcado como [Windows: no cerrar].", 4);

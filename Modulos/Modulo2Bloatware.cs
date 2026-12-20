@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using MiOptimizadorWin11.Nucleo;
 
 namespace MiOptimizadorWin11.Modulos;
@@ -14,14 +15,16 @@ internal static class Modulo2Bloatware
 
     private const string ObtenerAyuda = "Microsoft.GetHelp";
 
-    private static readonly string[] AppsSobrantes =
+    /// <summary>Las únicas apps que este programa sabe quitar, y volver a instalar con la opción T.</summary>
+    public static readonly AppOpcional[] AppsOpcionales =
     [
-        "Microsoft.BingNews",
-        "Microsoft.BingWeather",
-        "Microsoft.Getstarted",
-        "Microsoft.MicrosoftSolitaireCollection",
-        "Microsoft.People",
-        "Microsoft.WindowsFeedbackHub",
+        new("Noticias", "Microsoft.BingNews", "9WZDNCRFHVFW"),
+        new("El Tiempo", "Microsoft.BingWeather", "9WZDNCRFJ3Q2"),
+        new("Sugerencias", "Microsoft.Getstarted", "9WZDNCRDTBJJ") { Retirada = true },
+        new("Solitario", "Microsoft.MicrosoftSolitaireCollection", "9WZDNCRFHWD2"),
+        new("Contactos", "Microsoft.People", "9NBLGGH10PG8") { Retirada = true },
+        new("Centro de opiniones", "Microsoft.WindowsFeedbackHub", "9NBLGGH4R32N"),
+        new("Obtener ayuda", ObtenerAyuda, "9PKDZBMV1H3T"),
     ];
 
     /// <summary>Anuncios, consejos y apps patrocinadas que Windows muestra o instala por su cuenta.</summary>
@@ -81,7 +84,7 @@ internal static class Modulo2Bloatware
                 ? "Windows no deja que otros programas lo cambien (protección UCPD). Apágalos tú en Configuración > " +
                     "Personalización > Barra de tareas"
                 : null,
-            Cambios = [Hacer.EnEquipo(Widgets, WidgetsPermitidos, 0)],
+            Cambios = [new CambioWidgets()],
         },
         new Ajuste
         {
@@ -138,16 +141,23 @@ internal static class Modulo2Bloatware
         Plataforma.Servicios.Leer("UCPD") is { EnMarcha: true }
         && Plataforma.Registro.Leer(false, Widgets, WidgetsPermitidos)?.Dato is not 0;
 
+    /// <summary>Si Windows los protege después de haberlos apagado, tampoco se ofrece volver a apagarlos.</summary>
+    private sealed class CambioWidgets() : CambioRegistro(false, Widgets, WidgetsPermitidos, RegistryValueKind.DWord, 0)
+    {
+        public override bool ExisteAqui(EntradaRespaldo actual) => !WindowsProtegeLosWidgets();
+    }
+
     public static List<Accion> Limpiezas()
     {
         // Se consulta una sola vez, y solo cuando se prepara la vista previa.
-        var instaladas = new Lazy<List<AppInstalada>>(() => AppsWindows.Buscar([.. AppsSobrantes, ObtenerAyuda]));
+        var instaladas = new Lazy<List<AppInstalada>>(() => AppsWindows.Buscar(AppsOpcionales.Select(app => app.Paquete)));
         return
         [
             Quitar("Quitar apps sobrantes", instaladas, app => app.Nombre != ObtenerAyuda,
                 "Noticias, El Tiempo, Sugerencias, Solitario, Contactos y Centro de opiniones (las que tengas). " +
-                "Se quitan de tu cuenta y de las que se creen después. La opción R no las devuelve: tendrías que " +
-                "instalarlas otra vez desde Microsoft Store."),
+                "Se quitan de tu cuenta y de las que se creen después. La opción R no las devuelve, pero la T " +
+                "abre su página de Microsoft Store para instalarlas otra vez. Ojo: Microsoft ha retirado de la Tienda " +
+                "Sugerencias y Contactos, y puede que esas dos ya no se puedan recuperar."),
             Quitar("Quitar la app Obtener ayuda", instaladas, app => app.Nombre == ObtenerAyuda,
                 "OJO: los solucionadores de problemas de Windows 11 usan esta app. Si la quitas, algunos pueden dejar " +
                 "de abrirse. Si dudas, contesta N."),

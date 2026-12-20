@@ -38,6 +38,12 @@ internal interface IRegistro
 
     bool ExisteClave(bool deUsuario, string ruta);
 
+    /// <returns>Los nombres de los valores de una clave. Lista vacía si la clave no existe o Windows no deja leerla.</returns>
+    IReadOnlyList<string> Nombres(bool deUsuario, string ruta);
+
+    /// <returns>Los nombres de las claves que cuelgan de otra. Lista vacía si no existe o Windows no deja leerla.</returns>
+    IReadOnlyList<string> Subclaves(bool deUsuario, string ruta);
+
     void Escribir(bool deUsuario, string ruta, string nombre, object dato, RegistryValueKind tipo);
 
     void BorrarValor(bool deUsuario, string ruta, string nombre);
@@ -69,7 +75,7 @@ internal interface ITareas
     void Habilitar(string carpeta, string nombre, bool habilitada);
 }
 
-/// <summary>Los planes de energía.</summary>
+/// <summary>Los planes y modos de energía.</summary>
 internal interface IEnergia
 {
     Guid PlanActivo();
@@ -79,10 +85,18 @@ internal interface IEnergia
     bool Existe(Guid plan);
 
     string Nombre(Guid plan);
+
+    /// <returns>El modo de energía cuando el equipo está enchufado, o null si este Windows no lo ofrece.</returns>
+    Guid? ModoEnchufado();
+
+    void PonerModoEnchufado(Guid modo);
 }
 
 /// <summary>Las herramientas de Windows que se usan por órdenes, como fsutil o PowerShell.</summary>
 internal interface IHerramientas
 {
     ResultadoProceso Ejecutar(string programa, string[] argumentos, int segundosMaximos);
+
+    /// <summary>Abre una dirección, por ejemplo la ficha de una app en Microsoft Store.</summary>
+    void Abrir(string direccion);
 }

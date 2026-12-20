@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MiOptimizadorWin11.Nucleo;
@@ -33,7 +34,11 @@ internal static class Ejecutor
 
     /// <summary>Ejecuta un programa de System32, por ejemplo fsutil.exe.</summary>
     public static ResultadoProceso Sistema(string programa, params string[] argumentos) =>
-        Plataforma.Herramientas.Ejecutar(Path.Combine(Rutas.System32, programa), argumentos, 60);
+        SistemaLento(programa, 60, argumentos);
+
+    /// <summary>Igual, para las herramientas que pueden tardar mucho, como DISM.</summary>
+    public static ResultadoProceso SistemaLento(string programa, int segundosMaximos, params string[] argumentos) =>
+        Plataforma.Herramientas.Ejecutar(Path.Combine(Rutas.System32, programa), argumentos, segundosMaximos);
 
     /// <summary>Ejecuta órdenes con el Windows PowerShell que trae el sistema.</summary>
     public static ResultadoProceso PowerShell(string ordenes, int segundosMaximos = 60)
@@ -85,6 +90,45 @@ internal sealed class HerramientasDeWindows : IHerramientas
         catch (Exception e) when (e is Win32Exception or InvalidOperationException or IOException or AggregateException)
         {
             return new ResultadoProceso(-1, "", $"{Path.GetFileName(programa)}: {e.Message}");
+        }
+    }
+
+    /// <summary>
+    /// Este programa tiene permisos de administrador, y lo que abriera él mismo los heredaría. Por eso toma prestado el
+    /// permiso del escritorio, que es el normal de la persona.
+    /// </summary>
+    public void Abrir(string direccion)
+    {
+        IntPtr escritorio = Nativo.GetShellWindow();
+        if (escritorio == IntPtr.Zero) throw new InvalidOperationException("el escritorio de Windows no está abierto");
+        _ = Nativo.GetWindowThreadProcessId(escritorio, out uint pid);
+        IntPtr proceso = Nativo.OpenProcess(Nativo.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        IntPtr permiso = IntPtr.Zero, copia = IntPtr.Zero;
+        try
+        {
+            Exigir(proceso != IntPtr.Zero);
+            Exigir(Nativo.OpenProcessToken(proceso, Nativo.TOKEN_DUPLICATE, out permiso));
+            Exigir(Nativo.DuplicateTokenEx(permiso, Nativo.PERMISOS_PARA_ABRIR, IntPtr.Zero, Nativo.SecurityImpersonation,
+                Nativo.TokenPrimary, out copia));
+            // Sin las comillas, el Explorador no entiende las direcciones que llevan «?».
+            char[] orden = $"explorer.exe \"{direccion}\"\0".ToCharArray();
+            var inicio = new Nativo.STARTUPINFOW { cb = Marshal.SizeOf<Nativo.STARTUPINFOW>() };
+            Exigir(Nativo.CreateProcessWithTokenW(copia, 0, Path.Combine(Rutas.Windows, "explorer.exe"), orden, 0, IntPtr.Zero,
+                null, ref inicio, out Nativo.PROCESS_INFORMATION abierto));
+            Nativo.CloseHandle(abierto.hThread);
+            Nativo.CloseHandle(abierto.hProcess);
+        }
+        finally
+        {
+            foreach (IntPtr abierto in new[] { copia, permiso, proceso })
+            {
+                if (abierto != IntPtr.Zero) Nativo.CloseHandle(abierto);
+            }
+        }
+
+        static void Exigir(bool bien)
+        {
+            if (!bien) throw new Win32Exception(Marshal.GetLastPInvokeError());
         }
     }
 

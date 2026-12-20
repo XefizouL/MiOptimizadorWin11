@@ -37,17 +37,18 @@ public sealed class PruebasPerfiles : PruebaSimulada
         string[] soloGaming =
         [
             "energia:plan", "memoria:compresion", "PowerThrottlingOff", "Win32PrioritySeparation", "HwSchMode",
-            "GameDVR", "GameBar", "DirectXUserGlobalSettings",
+            "GameDVR", "GameBar", "DirectXUserGlobalSettings", "energia:modo-enchufado",
         ];
         Assert.DoesNotContain(ids, id => soloGaming.Any(id.Contains));
     }
 
     [Fact]
-    public void Ningun_perfil_toca_MPO()
+    public void Ningun_perfil_toca_MPO_ni_los_opcionales_de_riesgo()
     {
         List<string> ids = Ids(Catalogo.DelPerfil(Perfil.Ambos, DeMesa()));
 
-        Assert.DoesNotContain(ids, id => id.Contains("OverlayTestMode") || id.Contains("DisableOverlays"));
+        string[] soloDesdeSuMenu = ["OverlayTestMode", "DisableOverlays", "SysMain", "EnablePrefetcher"];
+        Assert.DoesNotContain(ids, id => soloDesdeSuMenu.Any(id.Contains));
     }
 
     [Fact]
@@ -59,7 +60,7 @@ public sealed class PruebasPerfiles : PruebaSimulada
             "PagingFiles",
         ];
 
-        Assert.DoesNotContain(Catalogo.PorId(DeMesa()).Keys, id => prohibido.Any(id.Contains));
+        Assert.DoesNotContain(Catalogo.Conocidos(DeMesa()), conocido => prohibido.Any(conocido.Key.Contains));
     }
 
     [Theory]
@@ -96,6 +97,30 @@ public sealed class PruebasPerfiles : PruebaSimulada
     }
 
     [Fact]
+    public void En_un_portatil_con_S0_se_usa_el_modo_de_energia_y_no_el_plan()
+    {
+        Ajuste modo = Buscar(Portatil(), "energia:modo-enchufado");
+
+        Assert.NotNull(Buscar(Portatil(), "energia:plan").Bloqueo(Portatil()));
+        Assert.Null(modo.Bloqueo(Portatil()));
+        Assert.NotNull(modo.Pregunta(Portatil())); // Solo con confirmación.
+        Assert.Null(Buscar(DeMesa(), "energia:plan").Bloqueo(DeMesa()));
+        Assert.NotNull(modo.Bloqueo(DeMesa()));
+
+        List<string> antes = Windows.Foto();
+        Aplicar([modo], Portatil());
+        Assert.Equal(new Guid("ded574b5-45a0-4f42-8737-46345c09c238"), Windows.ModoDeEnergia);
+        Assert.Equal(WindowsSimulado.PlanEquilibrado, Windows.PlanActivo());
+        Assert.Equal(Resultado.Correcto, Reversion.Ejecutar(Portatil()));
+        Assert.Equal(antes, Windows.Foto());
+
+        Windows.Activar(WindowsSimulado.PlanAltoRendimiento); // Con este plan, Windows no hace caso al modo.
+        Assert.NotNull(modo.Bloqueo(Portatil()));
+        Windows.ModoDeEnergia = null; // Un Windows 11 antiguo, sin modos: queda el plan de siempre, con su aviso.
+        Assert.Null(Buscar(Portatil(), "energia:plan").Bloqueo(Portatil()));
+    }
+
+    [Fact]
     public void ReTrim_solo_se_ofrece_si_hay_un_SSD()
     {
         Assert.Single(PrepararReTrim(TipoDisco.Ssd));
@@ -113,10 +138,4 @@ public sealed class PruebasPerfiles : PruebaSimulada
 
     private static List<string> Ids(List<Ajuste> ajustes) =>
         ajustes.SelectMany(ajuste => ajuste.Cambios).Select(cambio => cambio.Id).ToList();
-
-    private static void ContestarSiATodo()
-    {
-        Consola.Desatendida = false;
-        Console.SetIn(new StringReader(string.Concat(Enumerable.Repeat("S\n", 100))));
-    }
 }

@@ -15,6 +15,7 @@ internal static class Rutas
 
     public static string ArchivoRespaldo => Path.Combine(Datos, "backup_original.json");
     public static string ArchivoBitacora => Path.Combine(Datos, "optimizador_log.txt");
+    public static string ArchivoMedicion => Path.Combine(Datos, "medicion_antes.json");
 
     /// <summary>Letra del disco donde está instalado Windows (casi siempre C).</summary>
     public static char DiscoWindows => Windows[0];

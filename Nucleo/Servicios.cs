@@ -39,9 +39,7 @@ internal sealed class ServiciosDeWindows : IServicios
             ConServicio(nombre, Nativo.SERVICE_STOP | Nativo.SERVICE_QUERY_STATUS, servicio =>
             {
                 Nativo.ControlService(servicio, Nativo.SERVICE_CONTROL_STOP, out _);
-                for (int intento = 0; intento < 40 && LeerEstado(servicio) != Nativo.SERVICE_STOPPED; intento++)
-                    Thread.Sleep(250);
-                if (LeerEstado(servicio) != Nativo.SERVICE_STOPPED)
+                if (!Esperar(servicio, estado => estado == Nativo.SERVICE_STOPPED))
                     Bitacora.Escribir($"{nombre} sigue en marcha: se parará al reiniciar.");
             });
         }
@@ -55,9 +53,13 @@ internal sealed class ServiciosDeWindows : IServicios
     {
         try
         {
-            ConServicio(nombre, Nativo.SERVICE_START, servicio =>
+            ConServicio(nombre, Nativo.SERVICE_START | Nativo.SERVICE_QUERY_STATUS, servicio =>
             {
+                // Mientras se está parando, Windows no deja arrancarlo.
+                Esperar(servicio, estado => estado != Nativo.SERVICE_STOP_PENDING);
                 if (!Nativo.StartServiceW(servicio, 0, IntPtr.Zero)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+                // Lo que se restaure después puede necesitarlo ya en marcha, como la compresión de memoria con SysMain.
+                Esperar(servicio, estado => estado != Nativo.SERVICE_START_PENDING);
             });
         }
         catch (Win32Exception e)
@@ -66,11 +68,19 @@ internal sealed class ServiciosDeWindows : IServicios
         }
     }
 
+    /// <returns>false si en medio minuto no ha llegado a ese estado.</returns>
+    private static bool Esperar(IntPtr servicio, Func<uint, bool> haLlegado)
+    {
+        for (int intento = 0; intento < 120 && !haLlegado(LeerEstado(servicio)); intento++) Thread.Sleep(250);
+        return haLlegado(LeerEstado(servicio));
+    }
+
+    /// <summary>Si está arrancando o parándose, todavía trabaja.</summary>
     private static bool EstaEnMarcha(string nombre)
     {
         uint estado = 0;
         ConServicio(nombre, Nativo.SERVICE_QUERY_STATUS, servicio => estado = LeerEstado(servicio));
-        return estado == Nativo.SERVICE_RUNNING;
+        return estado != Nativo.SERVICE_STOPPED;
     }
 
     private static uint LeerEstado(IntPtr servicio) =>

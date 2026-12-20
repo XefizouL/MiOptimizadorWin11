@@ -76,7 +76,7 @@ jobs:
           name: MiOptimizadorWin11
           path: descarga
 
-      - name: Probar el menú, la simulación y los dos perfiles
+      - name: Probar el menú, los perfiles, lo opcional y la vuelta atrás
         shell: powershell
         run: ./Pruebas/ProbarEnWindows11.ps1 -Exe ./descarga/MiOptimizadorWin11.exe
 

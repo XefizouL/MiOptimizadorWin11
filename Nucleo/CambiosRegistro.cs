@@ -27,6 +27,8 @@ internal class CambioRegistro : Cambio
 
     public override bool EsDeUsuario => _deUsuario;
 
+    public override string Objetivo => _valor is null ? "(borrado)" : ValorRegistro.ATexto(_valor, _tipo);
+
     public override EntradaRespaldo Capturar()
     {
         EntradaRespaldo entrada = NuevaEntrada();

@@ -76,6 +76,20 @@ internal static class Procesos
     /// <returns>Las aplicaciones, de la que más RAM usa a la que menos.</returns>
     public static List<GrupoApp> Agrupar() => Agrupar(LeerTodos());
 
+    /// <summary>
+    /// La memoria que usa ahora una app de inicio, con todo lo que abre: también sus WebView2. Se busca por la carpeta del
+    /// programa y no solo por su archivo, porque muchas se abren con un ayudante que luego se cierra.
+    /// </summary>
+    public static List<GrupoApp> DeUnaApp(string ejecutable, List<GrupoApp> grupos)
+    {
+        if (ejecutable.Length == 0) return [];
+        string carpeta = Path.GetDirectoryName(ejecutable) ?? "";
+        bool sirveLaCarpeta = !AppsIntocables.EsCarpetaComun(carpeta) && !AppsIntocables.EstaDentro(ejecutable, Rutas.Windows);
+        return grupos.Where(grupo => grupo.Miembros.Exists(p =>
+            p.Ruta.Equals(ejecutable, StringComparison.OrdinalIgnoreCase)
+            || (sirveLaCarpeta && AppsIntocables.EstaDentro(p.Ruta, carpeta)))).ToList();
+    }
+
     public static List<GrupoApp> Agrupar(List<ProcesoInfo> procesos)
     {
         var porPid = new Dictionary<uint, ProcesoInfo>();
@@ -153,7 +167,7 @@ internal static class Procesos
         return resto.Split(todoEntreComillas ? '"' : ' ')[0].Trim();
     }
 
-    private static List<ProcesoInfo> LeerTodos()
+    public static List<ProcesoInfo> LeerTodos()
     {
         HashSet<uint> conVentana = BuscarProcesosConVentana();
         var procesos = new List<ProcesoInfo>();

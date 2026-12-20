@@ -45,14 +45,16 @@ public sealed class PruebasEnMaquinaReal : IDisposable
     {
         CarpetaDatos.Preparar();
         Assert.Null(CarpetaDatos.Problema);
-        Dictionary<string, Cambio> catalogo = Catalogo.PorId(Equipo.Analizar());
+        Dictionary<string, Cambio> catalogo = Catalogo.Conocidos(Equipo.Analizar()).ToDictionary(c => c.Key, c => c.First().Cambio);
         foreach (Cambio inventado in CrearServicioYTarea()) catalogo.Add(inventado.Id, inventado);
         List<Pendiente> pendientes = LeerPendientes(catalogo.Values);
 
-        Respaldo.AbrirOCrear().GuardarOriginales(pendientes.Select(p => p.Actual));
-        (int hechos, int fallidos) = Motor.Aplicar(pendientes);
+        Respaldo respaldo = Respaldo.AbrirOCrear();
+        respaldo.GuardarOriginales(pendientes.Select(p => p.Actual));
+        (int hechos, int fallidos) = Motor.Aplicar(pendientes, respaldo);
         List<Cambio> aplicados = pendientes.Select(p => p.Cambio).Where(c => c.YaAplicado(c.Capturar())).ToList();
-        (_, int sinRevertir) = Reversion.RestaurarTodo(Respaldo.AbrirOCrear(), catalogo);
+        respaldo = Respaldo.AbrirOCrear();
+        (_, int sinRevertir) = Reversion.Restaurar(respaldo, respaldo.Entradas, e => catalogo.GetValueOrDefault(e.Id));
 
         Assert.True(hechos >= 20, $"Solo se han podido aplicar {hechos} cambios; han fallado {fallidos}.");
         Assert.Contains(aplicados, cambio => cambio is CambioServicio);

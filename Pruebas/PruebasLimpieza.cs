@@ -17,6 +17,7 @@ public sealed class PruebasLimpieza : IDisposable
     {
         string antiguo = Crear(@"antigua\antiguo.tmp", dias: 10);
         Directory.SetCreationTimeUtc(Path.Combine(_temporal, "antigua"), DateTime.UtcNow.AddDays(-10));
+        File.SetAttributes(antiguo, FileAttributes.ReadOnly);
         string reciente = Crear("reciente.tmp", dias: 0);
         // Algunos instaladores ponen fechas antiguas a lo que acaban de descomprimir.
         string deInstalador = Crear(@"nueva\instalador.tmp", dias: 10);
@@ -27,6 +28,17 @@ public sealed class PruebasLimpieza : IDisposable
         Assert.False(File.Exists(antiguo));
         Assert.True(File.Exists(reciente));
         Assert.True(File.Exists(deInstalador));
+    }
+
+    [Fact]
+    public void Lo_que_esta_en_uso_se_deja()
+    {
+        string abierto = Crear("abierto.tmp", dias: 10);
+        using FileStream enUso = File.OpenRead(abierto);
+
+        Assert.Equal(new ResumenLimpieza(0, 0, EnUso: 1), Limpieza.Recorrer(_temporal, borrar: true));
+
+        Assert.True(File.Exists(abierto));
     }
 
     [Fact]
@@ -48,8 +60,36 @@ public sealed class PruebasLimpieza : IDisposable
         Directory.CreateSymbolicLink(Path.Combine(_temporal, "enlace"), ajena);
 
         Assert.Equal(0, Limpieza.Recorrer(_temporal, borrar: true).Archivos);
+        // Ni aunque el enlace esté en el sitio de la propia carpeta.
+        Assert.Equal(0, Limpieza.Recorrer(Path.Combine(_temporal, "enlace"), borrar: true).Archivos);
 
         Assert.True(File.Exists(documento));
+    }
+
+    [SoloEnGitHub("crear enlaces pide permiso de administrador")]
+    public void No_borra_a_traves_de_un_enlace_que_aparece_a_mitad()
+    {
+        string ajena = _raiz.CreateSubdirectory("Documentos").FullName;
+        string documento = Path.Combine(ajena, "no_tocar.txt");
+        Escribir(documento, dias: 10);
+        string vacia = Directory.CreateDirectory(Path.Combine(ajena, "vacia")).FullName;
+        string deVerdad = Crear(@"carpeta\antiguo.tmp", dias: 10);
+        string dentroDe = Limpieza.RutaReal(_temporal);
+
+        // Con la lista ya hecha, otro programa cambia la carpeta por un enlace con el mismo nombre.
+        string enlace = Path.Combine(_temporal, "enlace");
+        Directory.CreateSymbolicLink(enlace, ajena);
+        Assert.Throws<IOException>(() => Limpieza.Borrar(Path.Combine(enlace, "no_tocar.txt"), dentroDe));
+        Assert.Throws<IOException>(() => Limpieza.Borrar(Path.Combine(enlace, "vacia"), dentroDe));
+        Assert.True(File.Exists(documento));
+        Assert.True(Directory.Exists(vacia));
+
+        // Lo que sí está dentro se borra, y la propia carpeta no cuenta como «dentro».
+        Assert.Throws<IOException>(() => Limpieza.Borrar(_temporal, dentroDe));
+        Assert.Throws<IOException>(() => Limpieza.Borrar(Path.GetDirectoryName(deVerdad)!, dentroDe)); // No está vacía.
+        Limpieza.Borrar(deVerdad, dentroDe);
+        Limpieza.Borrar(Path.GetDirectoryName(deVerdad)!, dentroDe);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(deVerdad)));
     }
 
     private string Crear(string nombre, int dias)

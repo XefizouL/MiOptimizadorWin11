@@ -48,10 +48,20 @@ Al abrirlo analiza tu equipo sin cambiar nada. Después puedes elegir:
 | `1` | Perfil **Seguro**, para cualquier PC |
 | `2` | Perfil **Gaming**: el Seguro más los ajustes de energía y de juegos |
 | `M1` a `M6` | Solo un módulo |
+| `M7` | Apps que se abren solas al encender: cuánta RAM usa cada una, y apagarlas o volver a encenderlas |
+| `O` | Ajustes de riesgo, SysMain y Prefetch. No están en ningún perfil |
+| `L` | Limpieza profunda del disco. Te dice cuánto ocupa cada cosa antes de preguntarte |
 | `P` | Solución de parpadeos de pantalla (MPO) |
 | `V` | Explica la Integridad de memoria (VBS); no la cambia |
-| `S` | Enciende la **simulación**: ves lo que haría sin que cambie nada |
+| `C` | Mide la RAM, los procesos, el disco y el arranque, para comparar antes y después |
+| `U` | Busca lo que una actualización de Windows haya vuelto a encender y te ofrece apagarlo otra vez |
+| `H` | Deshace **un solo** ajuste |
 | `R` | **Revierte** todo al estado original |
+| `T` | Abre Microsoft Store para volver a instalar una app quitada |
+| `S` | Enciende la **simulación**: ves lo que haría sin que cambie nada |
+
+Las opciones `M7`, `O`, `L`, `C`, `U`, `H` y `T`, y la orden `--revisar`, son de la versión 1.1.0. Si no las ves, la tuya es
+anterior.
 
 La primera vez, pulsa `S` y prueba así el perfil que quieras.
 
@@ -59,12 +69,19 @@ La primera vez, pulsa `S` y prueba así el perfil que quieras.
 
 Antes de cambiar nada, el programa crea un punto de restauración de Windows y guarda cómo estaba cada cosa en
 `C:\ProgramData\MiOptimizadorWin11\backup_original.json`. Da igual que muevas o borres el `.exe`: descárgalo otra vez,
-pulsa `R` y todo vuelve a su sitio.
+pulsa `R` y todo vuelve a su sitio. Si solo te molesta un ajuste, pulsa `H` y elige cuál.
 
 No borres esa carpeta antes de revertir. Ahí está también `optimizador_log.txt`, con todo lo que ha hecho el programa.
 
-**Lo que no puede devolver:** las apps quitadas (se reinstalan desde Microsoft Store), los archivos temporales borrados y
-las capturas de Recall. El programa te lo pregunta antes de hacer cada una.
+**Lo que no puede devolver:** las apps quitadas, los archivos borrados en las limpiezas y las capturas de Recall. El programa
+te lo pregunta antes de hacer cada una. Las apps se reinstalan desde Microsoft Store (la opción `T` abre la página de cada
+una), salvo quizá **Sugerencias** y **Contactos**, porque Microsoft las ha retirado.
+
+## Si una actualización de Windows cambia algo
+
+Algunas actualizaciones vuelven a encender cosas. El programa no se queda vigilando, porque gastaría memoria: cada vez que
+lo abres compara tu equipo con lo que aplicaste y te avisa si algo ha cambiado. La opción `U` te enseña qué es y, si dices
+que sí, vuelve a poner solo eso.
 
 ## Qué cambia
 
@@ -74,12 +91,24 @@ las capturas de Recall. El programa te lo pregunta antes de hacer cada una.
 - **Telemetría y segundo plano:** reduce los datos que se envían a Microsoft, impide que Edge se quede trabajando por
   detrás y deja de compartir las actualizaciones descargadas con otros equipos.
 - **Energía** (solo Gaming): plan de alto rendimiento y programas sin freno. En portátiles avisa de la batería y pide
-  confirmación.
+  confirmación. En los que usan el reposo moderno (S0) no cambia el plan: ofrece el modo **Mejor rendimiento** de Windows,
+  y solo con el cargador puesto.
 - **Juegos** (solo Gaming): apaga la grabación oculta y activa el Modo Juego y las optimizaciones gráficas.
 - **Almacenamiento:** borra los temporales de más de 24 horas y activa el Sensor de almacenamiento solo para temporales.
 
+Esto no está en los perfiles; solo se hace si entras en su opción:
+
+- **Apps de inicio** (`M7`): las apaga igual que el Administrador de tareas, sin desinstalarlas. No deja apagar tu antivirus,
+  nada de Windows ni los programas del fabricante de tu sonido, tu gráfica, tu teclado o tu ratón. Ojo: si el teclado o el
+  ratón usan el controlador genérico de Windows, no puede saber de quién son.
+- **SysMain y Prefetch** (`O`): pueden ayudar con un disco lento o poca RAM. En un SSD rápido no suelen acelerar nada, y tus
+  apps pueden tardar algo más en abrirse. Con SysMain apagado, Windows tampoco comprime la memoria.
+- **Limpieza profunda** (`L`): descargas de Windows Update, caché de Optimización de distribución, caché de gráficos de
+  DirectX y versiones antiguas de las piezas de Windows.
+
 **Lo que nunca apaga ni quita:** Microsoft Defender, SmartScreen, Windows Update, Microsoft Store, Xbox y el archivo de
-paginación. Tampoco toca los servicios `CDPSvc` y `CDPUserSvc` ni la configuración de arranque (`bcdedit`).
+paginación. Tampoco toca los servicios `CDPSvc` y `CDPUserSvc` ni la configuración de arranque (`bcdedit`). La única
+excepción es una pausa: si aceptas borrar las descargas de Windows Update, lo para mientras borra y lo deja como estaba.
 
 ## Avisos importantes
 
@@ -102,15 +131,19 @@ Para automatizar o hacer pruebas. Abre antes la consola como administrador.
 | `MiOptimizadorWin11.exe --estado` | Enseña el equipo y cómo está cada ajuste. No cambia nada |
 | `MiOptimizadorWin11.exe --simular` | Enseña lo que haría el perfil Seguro. No cambia nada |
 | `MiOptimizadorWin11.exe --aplicar-seguro` | Aplica el perfil Seguro |
+| `MiOptimizadorWin11.exe --revisar` | Enseña qué ajustes ya no están como los dejaste y pregunta si los vuelve a poner |
 | `MiOptimizadorWin11.exe --revertir` | Devuelve todo al estado original |
 
-Las dos primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa.
+Las dos primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa. `--revisar` es la única que
+espera tu respuesta. Para usarla en un script sin que pregunte: `cmd /c "MiOptimizadorWin11.exe --revisar < NUL"`. En una
+tarea programada, pon además la carpeta del programa en **Iniciar en** y marca **Ejecutar con los privilegios más altos**.
 
 `--aplicar-seguro` no pregunta nada, así que deja sin hacer todo lo que en el menú pide confirmación: quitar apps, borrar
-temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, el Sensor de almacenamiento. Si la Protección del sistema está apagada, la enciende para
-poder crear el punto de restauración; si aun así no lo consigue, no cambia nada.
+temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, el Sensor de almacenamiento. Si la Protección del
+sistema está apagada, la enciende para poder crear el punto de restauración; si aun así no lo consigue, no cambia nada.
 
-Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `3` hecho, pero algo no se ha podido cambiar.
+Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `3` hecho, pero algo no se ha podido cambiar,
+`4` `--revisar` ha encontrado cambios y siguen sin reponer.
 
 ## Código abierto
 
@@ -123,9 +156,9 @@ a Internet ni envía datos.
 
 En cada compilación, GitHub pasa las pruebas automáticas: la mayoría sobre un Windows 11 simulado en memoria. Después
 prueba el `.exe` terminado en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al acabar.
-Recorre el menú, simula, aplica y revierte los dos perfiles, y comprueba desde fuera dos cosas: que el Registro, los
-servicios y las tareas quedan como estaban, y que Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen
-funcionando. Si algo falla, no se publica nada.
+Recorre el menú, simula, aplica y revierte los dos perfiles y lo que no está en ellos, y comprueba desde fuera dos cosas: que
+el Registro, los servicios y las tareas quedan como estaban, y que Configuración, Microsoft Store, Windows Update y la Luz
+nocturna siguen funcionando. Si algo falla, no se publica nada.
 
 Puedes hacer esa misma prueba en tu propia máquina virtual con `Pruebas/ProbarEnWindows11.ps1`.
 

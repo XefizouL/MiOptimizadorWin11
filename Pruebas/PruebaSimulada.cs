@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using MiOptimizadorWin11.Modulos;
 using MiOptimizadorWin11.Nucleo;
 
 // Las pruebas comparten las puertas a Windows, así que van de una en una.
@@ -18,6 +19,10 @@ public abstract class PruebaSimulada : IDisposable
     private protected const string Compatibilidad = @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser";
     private protected const string Recogida = @"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector";
 
+    private protected const string Prefetch =
+        @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters";
+    private protected const string Edge = @"HKLM\SOFTWARE\Policies\Microsoft\Edge";
+
     private readonly DirectoryInfo _carpeta = Directory.CreateTempSubdirectory("MiOptimizadorWin11_");
 
     protected PruebaSimulada()
@@ -29,6 +34,9 @@ public abstract class PruebaSimulada : IDisposable
         Plataforma.Energia = Windows;
         Plataforma.Herramientas = Windows;
         Rutas.Datos = _carpeta.FullName;
+        Arranque.CarpetaInicio = deUsuario => CarpetaDePrueba(deUsuario ? "Inicio" : "Inicio de todos");
+        LimpiezaProfunda.Descargas = CarpetaDePrueba("Download");
+        LimpiezaProfunda.Sombreadores = CarpetaDePrueba("D3DSCache");
         Motor.Simulacion = false;
         Motor.PuntoResuelto = false;
         Consola.Desatendida = true;
@@ -40,6 +48,23 @@ public abstract class PruebaSimulada : IDisposable
     {
         _carpeta.Delete(recursive: true);
         GC.SuppressFinalize(this);
+    }
+
+    private protected string CarpetaDePrueba(string nombre) => _carpeta.CreateSubdirectory(nombre).FullName;
+
+    /// <summary>Como si la persona escribiera eso en el menú. Al acabarse, el programa entiende que se ha cerrado la ventana.</summary>
+    private protected static void Escribir(params string[] teclas)
+    {
+        Consola.Desatendida = false;
+        Console.SetIn(new StringReader(string.Concat(teclas.Select(tecla => tecla + "\n"))));
+    }
+
+    private protected static void ContestarSiATodo() => Escribir(Enumerable.Repeat("S", 100).ToArray());
+
+    private protected static void Aplicar(IReadOnlyList<Ajuste> ajustes, Equipo equipo)
+    {
+        ContestarSiATodo();
+        Assert.Equal(Resultado.Correcto, Motor.Ejecutar("Prueba", ajustes, [], equipo));
     }
 
     private protected static Equipo DeMesa() => new()
@@ -91,12 +116,14 @@ public abstract class PruebaSimulada : IDisposable
         windows.PonerValor(Graficos, "DirectXUserGlobalSettings", "VRROptimizeEnable=0;", RegistryValueKind.String);
         windows.PonerValor(@"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2);
         windows.PonerValor(Disco, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000002));
+        windows.PonerValor(Prefetch, "EnablePrefetcher", 3);
         // ...y las carpetas del Registro donde el programa crea los que faltan.
         windows.PonerValor(@"HKLM\SOFTWARE\Policies\Microsoft", "Otra", 1);
         windows.PonerValor(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", "RPSessionInterval", 1);
 
         windows.PonerServicio("DiagTrack", new EstadoServicio(TipoInicio.Automatico, Retrasado: true, EnMarcha: true));
         windows.PonerServicio("WSAIFabricSvc", new EstadoServicio(TipoInicio.Manual, Retrasado: false, EnMarcha: false));
+        windows.PonerServicio("SysMain", new EstadoServicio(TipoInicio.Automatico, Retrasado: false, EnMarcha: true));
         windows.PonerTarea(Compatibilidad, habilitada: true);
         windows.PonerTarea(@"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator", habilitada: true);
         windows.PonerTarea(Recogida, habilitada: false); // Windows la trae apagada: al revertir debe seguir apagada.

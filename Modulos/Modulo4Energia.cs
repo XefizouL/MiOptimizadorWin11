@@ -37,8 +37,26 @@ internal static class Modulo4Energia
             Titulo = "Usar el plan de energía de más rendimiento",
             Explicacion = "El procesador se mantiene a más velocidad. Gasta más electricidad y calienta más.",
             Perfiles = Perfil.Gaming,
+            Bloqueo = e => UsaModosDeEnergia(e)
+                ? "tu portátil usa el reposo moderno (S0), pensado para el plan Equilibrado. En su lugar se usa el modo de " +
+                    "energía «Mejor rendimiento»"
+                : null,
             Pregunta = AvisoDelPlan,
             Cambios = [new CambioPlanEnergia(maximo: !equipo.TieneBateria)],
+        },
+        new Ajuste
+        {
+            Modulo = 4,
+            Titulo = "Modo de energía «Mejor rendimiento» con el portátil enchufado",
+            Explicacion = "Es el mismo interruptor de Configuración > Sistema > Energía. Con la batería no cambia nada.",
+            Perfiles = Perfil.Gaming,
+            Bloqueo = e => !UsaModosDeEnergia(e) ? "es solo para portátiles con reposo moderno (S0)"
+                : CambioPlanEnergia.AnulaElModoDeEnergia(Plataforma.Energia.PlanActivo())
+                    ? "Windows no le hace caso con el plan de energía que tienes puesto. Vuelve antes al plan Equilibrado"
+                : null,
+            Pregunta = _ => "Con el cargador puesto, el portátil irá a más velocidad, pero se calentará más y hará más ruido. " +
+                "Con la batería seguirá gastando lo mismo que ahora.",
+            Cambios = [new CambioModoEnergia()],
         },
         new Ajuste
         {
@@ -59,14 +77,19 @@ internal static class Modulo4Energia
             Explicacion = "Windows deja de comprimir la memoria que no se usa. La RAM se llena antes.",
             Perfiles = Perfil.Gaming,
             Reinicio = true,
-            Bloqueo = e => e.Tiene16GbOMas
-                ? null
+            Bloqueo = e => CambioCompresionMemoria.SysMainEstaParado()
+                ? "con el servicio SysMain apagado, Windows ya no comprime la memoria"
+                : e.Tiene16GbOMas ? null
                 : $"bloqueado: tienes {e.RamInstaladaGb:0.#} GB de RAM y hacen falta 16 GB o más. Con menos, Windows usaría el disco y todo iría más lento",
             Pregunta = _ => "Windows comprime la memoria que no usas para que quepa más. Sin compresión el procesador trabaja " +
                 "un poco menos, pero la RAM se llena antes. No hay mediciones claras de que mejore los juegos.",
             Cambios = [new CambioCompresionMemoria()],
         },
     ];
+
+    /// <summary>Los portátiles con reposo moderno trabajan con el plan Equilibrado y, encima, un modo de energía.</summary>
+    private static bool UsaModosDeEnergia(Equipo equipo) =>
+        equipo is { ModernStandby: true, TieneBateria: true } && Plataforma.Energia.ModoEnchufado() is not null;
 
     private static string? AvisoDelPlan(Equipo equipo)
     {

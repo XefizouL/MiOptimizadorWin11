@@ -53,6 +53,13 @@ internal static class Nativo
     public static extern uint PowerReadFriendlyName(IntPtr claveRaiz, ref Guid plan, IntPtr subgrupo, IntPtr ajuste,
         [Out] byte[] nombre, ref uint bytes);
 
+    // El modo de energía de Configuración > Sistema > Energía, solo para cuando el equipo está enchufado (AC).
+    [DllImport("powrprof.dll")]
+    public static extern uint PowerGetUserConfiguredACPowerMode(out Guid modo);
+
+    [DllImport("powrprof.dll")]
+    public static extern uint PowerSetUserConfiguredACPowerMode(ref Guid modo);
+
     [DllImport("kernel32.dll")]
     public static extern IntPtr LocalFree(IntPtr memoria);
 
@@ -60,7 +67,19 @@ internal static class Nativo
 
     public const uint FILE_SHARE_READ = 0x1;
     public const uint FILE_SHARE_WRITE = 0x2;
+    public const uint FILE_SHARE_DELETE = 0x4;
     public const uint OPEN_EXISTING = 3;
+    public const uint FILE_READ_ATTRIBUTES = 0x80;
+    public const uint DELETE = 0x10000;
+    public const uint FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000;
+    public const uint FILE_FLAG_BACKUP_SEMANTICS = 0x02000000;
+    public const uint VOLUME_NAME_NT = 0x2;
+    public const int FileDispositionInfo = 4;
+    public const int FileDispositionInfoEx = 21;
+
+    /// <summary>DELETE, POSIX_SEMANTICS e IGNORE_READONLY_ATTRIBUTE: se borra al momento, aunque sea de solo lectura.</summary>
+    public const uint BORRAR_YA = 0x1 | 0x2 | 0x10;
+
     public const uint IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400;
     public const int StorageDeviceSeekPenaltyProperty = 7;
 
@@ -83,6 +102,13 @@ internal static class Nativo
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern SafeFileHandle CreateFileW(string nombre, uint acceso, uint comparticion, IntPtr seguridad,
         uint disposicion, uint atributos, IntPtr plantilla);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetFinalPathNameByHandleW(SafeFileHandle abierto, [Out] char[] ruta, uint caracteres, uint forma);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetFileInformationByHandle(SafeFileHandle abierto, int clase, ref uint dato, int bytes);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -180,6 +206,64 @@ internal static class Nativo
     [DllImport("ntdll.dll")]
     public static extern int NtQueryInformationProcess(IntPtr proceso, int clase, IntPtr memoria, int bytes, out int bytesDevueltos);
 
+    // ---------- Abrir algo con el permiso normal de la persona ----------
+
+    public const uint TOKEN_DUPLICATE = 0x2;
+    public const int SecurityImpersonation = 2;
+    public const int TokenPrimary = 1;
+
+    /// <summary>Los que pide CreateProcessWithTokenW: ASSIGN_PRIMARY, DUPLICATE, QUERY, ADJUST_DEFAULT y ADJUST_SESSIONID.</summary>
+    public const uint PERMISOS_PARA_ABRIR = 0x1 | 0x2 | 0x8 | 0x80 | 0x100;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct STARTUPINFOW
+    {
+        public int cb;
+        public IntPtr lpReserved;
+        public IntPtr lpDesktop;
+        public IntPtr lpTitle;
+        public uint dwX;
+        public uint dwY;
+        public uint dwXSize;
+        public uint dwYSize;
+        public uint dwXCountChars;
+        public uint dwYCountChars;
+        public uint dwFillAttribute;
+        public uint dwFlags;
+        public ushort wShowWindow;
+        public ushort cbReserved2;
+        public IntPtr lpReserved2;
+        public IntPtr hStdInput;
+        public IntPtr hStdOutput;
+        public IntPtr hStdError;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_INFORMATION
+    {
+        public IntPtr hProcess;
+        public IntPtr hThread;
+        public uint dwProcessId;
+        public uint dwThreadId;
+    }
+
+    /// <returns>La ventana del escritorio, o cero si el Explorador no está en marcha.</returns>
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetShellWindow();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool OpenProcessToken(IntPtr proceso, uint acceso, out IntPtr permiso);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DuplicateTokenEx(IntPtr permiso, uint acceso, IntPtr seguridad, int nivel, int tipo, out IntPtr copia);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CreateProcessWithTokenW(IntPtr permiso, uint perfil, string programa, [In, Out] char[] orden,
+        uint opciones, IntPtr entorno, string? carpeta, ref STARTUPINFOW inicio, out PROCESS_INFORMATION abierto);
+
     // ---------- Ventanas ----------
 
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -208,6 +292,8 @@ internal static class Nativo
     public const uint SERVICE_STOP = 0x0020;
     public const uint SERVICE_CONTROL_STOP = 1;
     public const uint SERVICE_STOPPED = 1;
+    public const uint SERVICE_START_PENDING = 2;
+    public const uint SERVICE_STOP_PENDING = 3;
     public const uint SERVICE_RUNNING = 4;
     public const uint SERVICE_NO_CHANGE = 0xFFFFFFFF;
     public const uint SERVICE_CONFIG_DELAYED_AUTO_START_INFO = 3;

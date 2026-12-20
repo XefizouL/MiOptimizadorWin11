@@ -2,58 +2,136 @@ using MiOptimizadorWin11.Modulos;
 
 namespace MiOptimizadorWin11.Nucleo;
 
-/// <summary>Opción R: devuelve todo a como estaba, usando backup_original.json.</summary>
+/// <summary>Opciones R y H: devuelven todo, o un solo ajuste, a como estaba, usando backup_original.json.</summary>
 internal static class Reversion
 {
     public static Resultado Ejecutar(Equipo equipo)
     {
         Consola.Titulo("REVERTIR TODO AL ESTADO ORIGINAL" + (Motor.Simulacion ? "  (SIMULACIÓN)" : ""));
+        if (Abrir("No hay nada que revertir: no existe " + Rutas.ArchivoRespaldo + ".", out Resultado resultado) is not Respaldo respaldo)
+            return resultado;
+
+        ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
+        if (respaldo.Entradas.Count > 0) Consola.Seccion("Volverán a su estado original");
+        MostrarVistaPrevia(respaldo, respaldo.Entradas, conocidos);
+        MostrarSinVueltaAtras(respaldo);
+        Consola.Linea();
+        if (respaldo.Entradas.Count == 0)
+        {
+            Consola.Aviso("No hay ajustes guardados que devolver a su sitio.");
+            return Resultado.Correcto;
+        }
+        return PedirYRestaurar(respaldo, respaldo.Entradas, conocidos,
+            $"¿Devuelvo a su estado original los ajustes guardados ({respaldo.Entradas.Count})?");
+    }
+
+    /// <summary>Opción H: la lista de lo que se ha aplicado, para deshacer solo una cosa.</summary>
+    public static void MenuDeshacerUno(Equipo equipo)
+    {
+        while (true)
+        {
+            Consola.Titulo("DESHACER UN SOLO AJUSTE" + (Motor.Simulacion ? "  (SIMULACIÓN)" : ""));
+            if (Abrir("No hay nada que deshacer.", out _) is not Respaldo respaldo) return;
+            ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
+            List<IGrouping<string, EntradaRespaldo>> grupos = respaldo.Entradas
+                .GroupBy(entrada => conocidos.ParaDeshacer(entrada)?.Titulo ?? entrada.Ubicacion)
+                .ToList();
+            if (grupos.Count == 0)
+            {
+                Consola.Aviso("No queda ningún ajuste guardado.");
+                return;
+            }
+
+            for (int i = 0; i < grupos.Count; i++)
+                Consola.Opcion((i + 1).ToString(), $"{grupos[i].Key}  ({grupos[i].Min(entrada => entrada.Fecha):yyyy-MM-dd})");
+            Consola.Opcion("0", "Volver");
+            string? elegida = Consola.LeerOpcion("¿Cuál deshago?");
+            if (elegida is null or "" or "0") return;
+            if (!int.TryParse(elegida, out int numero) || numero < 1 || numero > grupos.Count)
+            {
+                Consola.Aviso("No conozco esa opción.");
+                continue;
+            }
+
+            List<EntradaRespaldo> entradas = grupos[numero - 1].ToList();
+            Consola.Seccion(grupos[numero - 1].Key);
+            MostrarVistaPrevia(respaldo, entradas, conocidos);
+            Consola.Linea();
+            PedirYRestaurar(respaldo, entradas, conocidos, "¿Deshago solo esto? Lo demás se queda como está.");
+            Consola.Pausa();
+        }
+    }
+
+    /// <summary>true si el original guardado de esa app de inicio es justo el estado que se quiere ahora.</summary>
+    public static bool SirveParaDejarla(Cambio cambio, bool activada)
+    {
+        if (CarpetaDatos.Problema is not null || !Respaldo.Existe) return false;
+        try
+        {
+            return Respaldo.AbrirOCrear().Buscar(cambio.Capturar()) is EntradaRespaldo { Aplicado: not false } original
+                && CambioArranque.EstaActivada(original) == activada;
+        }
+        catch (RespaldoInutilizableException)
+        {
+            return false; // Al intentar aplicar el cambio se explicará qué le pasa al respaldo.
+        }
+    }
+
+    /// <summary>Devuelve a su sitio lo que tocó ese cambio, y nada más.</summary>
+    public static Resultado DeshacerCambio(Cambio cambio, Equipo equipo)
+    {
+        Consola.Titulo("DEVOLVER A COMO ESTABA" + (Motor.Simulacion ? "  (SIMULACIÓN)" : ""));
+        if (Abrir("No hay nada que deshacer.", out Resultado resultado) is not Respaldo respaldo) return resultado;
+        if (respaldo.Buscar(cambio.Capturar()) is not EntradaRespaldo entrada) return Resultado.Correcto;
+        ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
+        MostrarVistaPrevia(respaldo, [entrada], conocidos);
+        Consola.Linea();
+        return PedirYRestaurar(respaldo, [entrada], conocidos, "¿Lo devuelvo a como estaba?");
+    }
+
+    /// <summary>Abre el respaldo si lo hay y es de fiar. Si no, explica por qué y devuelve null.</summary>
+    public static Respaldo? Abrir(string siNoHay, out Resultado resultado)
+    {
+        resultado = Resultado.NoSeHaHecho;
         if (CarpetaDatos.Problema is string problema)
         {
             Consola.Error(problema); // Un respaldo que ha podido escribir otra cuenta no es de fiar.
-            return Resultado.NoSeHaHecho;
+            return null;
         }
         if (!Respaldo.Existe)
         {
-            Consola.Aviso($"No hay nada que revertir: no existe {Rutas.ArchivoRespaldo}.");
-            return Resultado.Correcto;
+            Consola.Aviso(siNoHay);
+            resultado = Resultado.Correcto;
+            return null;
         }
-
-        Respaldo respaldo;
         try
         {
-            respaldo = Respaldo.AbrirOCrear();
+            return Respaldo.AbrirOCrear();
         }
         catch (RespaldoInutilizableException e)
         {
             Consola.Error(e.Message);
-            return Resultado.NoSeHaHecho;
+            return null;
         }
+    }
 
-        Dictionary<string, Cambio> catalogo = Catalogo.PorId(equipo);
-        MostrarVistaPrevia(respaldo, catalogo);
-        if (respaldo.Entradas.Count == 0)
-        {
-            Consola.Linea();
-            Consola.Aviso("No hay ajustes guardados que devolver a su sitio.");
-            return Resultado.Correcto;
-        }
-
-        Consola.Linea();
+    private static Resultado PedirYRestaurar(Respaldo respaldo, IReadOnlyList<EntradaRespaldo> entradas,
+        ILookup<string, Conocido> conocidos, string pregunta)
+    {
         if (Motor.Simulacion)
         {
             Consola.Aviso("SIMULACIÓN: no se ha escrito nada. Pulsa S en el menú para apagarla y repite.");
             return Resultado.Correcto;
         }
-        if (!Consola.Confirmar($"¿Devuelvo a su estado original los ajustes guardados ({respaldo.Entradas.Count})?", sinNadie: true))
+        if (!Consola.Confirmar(pregunta, sinNadie: true))
         {
             Consola.Linea("  No se ha cambiado nada.");
             return Resultado.NoSeHaHecho;
         }
 
-        Bitacora.Escribir("--- Revertir todo ---");
+        Bitacora.Escribir($"--- Revertir ({entradas.Count} de {respaldo.Entradas.Count}) ---");
         Consola.Seccion("Revirtiendo");
-        (int restaurados, int pendientes) = RestaurarTodo(respaldo, catalogo);
+        (int restaurados, int pendientes) = Restaurar(respaldo, entradas, entrada => conocidos.ParaDeshacer(entrada)?.Cambio);
         Consola.Linea();
         Bitacora.Escribir($"Reversión terminada: {restaurados} restaurados, {pendientes} pendientes.");
         if (pendientes > 0)
@@ -64,22 +142,30 @@ internal static class Reversion
                 "MiOptimizadorWin11», puedes volver a él: busca «Recuperación» en Inicio > Abrir Restaurar sistema.");
             return Resultado.ConAvisos;
         }
+        if (restaurados == 0)
+        {
+            Consola.Bien("No había nada que devolver a su sitio.");
+            return Resultado.Correcto;
+        }
         Consola.Bien($"Ajustes devueltos a su estado original y comprobados uno a uno: {restaurados}.");
         Consola.Parrafo("Reinicia el equipo para que todo haga efecto.");
         return Resultado.Correcto;
     }
 
     /// <summary>Restaura en orden inverso y comprueba cada valor. Lo que falle se queda en el respaldo.</summary>
-    public static (int Restaurados, int Pendientes) RestaurarTodo(Respaldo respaldo, Dictionary<string, Cambio> catalogo)
+    /// <param name="buscar">Da el cambio que corresponde a una entrada, o null si no se reconoce.</param>
+    public static (int Restaurados, int Pendientes) Restaurar(Respaldo respaldo, IReadOnlyList<EntradaRespaldo> entradas,
+        Func<EntradaRespaldo, Cambio?> buscar)
     {
-        int restaurados = 0;
-        List<EntradaRespaldo> entradas = respaldo.Entradas.ToList();
-        for (int i = entradas.Count - 1; i >= 0; i--)
+        int restaurados = 0, pendientes = 0;
+        EntradaRespaldo[] elegidas = entradas.Reverse().ToArray(); // Copia: la lista del respaldo se va vaciando.
+        foreach (EntradaRespaldo original in elegidas)
         {
-            EntradaRespaldo original = entradas[i];
-            string? impedimento = Impedimento(original, catalogo, out Cambio? cambio);
-            if (impedimento is not null || cambio is null)
+            Cambio? cambio = buscar(original);
+            string? impedimento = Impedimento(respaldo, original, cambio);
+            if (cambio is null || impedimento is not null)
             {
+                pendientes++;
                 Consola.Linea($"    [X]  {original.Ubicacion}: {impedimento}", ConsoleColor.Red);
                 Bitacora.Escribir($"NO SE REVIERTE  {original.Ubicacion}: {impedimento}");
                 continue;
@@ -87,7 +173,15 @@ internal static class Reversion
 
             try
             {
-                if (!cambio.DesaparecioDeWindows(cambio.Capturar())) RestaurarYComprobar(cambio, original);
+                if (MotivoParaDejarlo(original, cambio) is string motivo)
+                {
+                    respaldo.Quitar(original);
+                    Consola.Linea($"    [--] {cambio.Ubicacion}: {motivo}", ConsoleColor.DarkGray);
+                    Bitacora.Escribir($"SE DEJA  {cambio.Ubicacion}: {motivo}. Valor original: {cambio.Describir(original)}");
+                    continue;
+                }
+                // Si antes no existía nada, aún puede quedar vacía la carpeta del Registro que creó el programa.
+                if (!original.Existia || !cambio.DesaparecioDeWindows(cambio.Capturar())) RestaurarYComprobar(cambio, original);
                 respaldo.Quitar(original);
                 restaurados++;
                 Consola.Linea("    [OK] " + cambio.Ubicacion, ConsoleColor.Green);
@@ -95,13 +189,13 @@ internal static class Reversion
             }
             catch (Exception e)
             {
+                pendientes++;
                 Consola.Linea($"    [X]  {cambio.Ubicacion}: {Motor.Explicar(e)}", ConsoleColor.Red);
                 Bitacora.Escribir($"FALLO al revertir  {cambio.Ubicacion}: {e.Message}");
             }
         }
 
-        int pendientes = respaldo.Entradas.Count;
-        if (pendientes == 0) ArchivarRespaldo();
+        if (respaldo.Entradas.Count == 0) ArchivarRespaldo();
         return (restaurados, pendientes);
     }
 
@@ -115,7 +209,6 @@ internal static class Reversion
         try
         {
             cambio.Restaurar(original);
-            if (cambio.SeVeAlReiniciar) return;
         }
         catch (Exception e)
         {
@@ -143,29 +236,55 @@ internal static class Reversion
     }
 
     /// <summary>Del archivo solo se aceptan cosas que este programa conoce y que son de la persona que lo usa.</summary>
-    private static string? Impedimento(EntradaRespaldo original, Dictionary<string, Cambio> catalogo, out Cambio? cambio)
+    private static string? Impedimento(Respaldo respaldo, EntradaRespaldo original, Cambio? cambio)
     {
-        if (!catalogo.TryGetValue(original.Id, out cambio)) return "esta versión del programa no lo reconoce";
-        if (cambio.EsDeUsuario && original.UsuarioSid != Sesion.Actual.Sid)
-            return "es de otra cuenta de Windows: abre el programa desde ella";
-        return null;
+        if (cambio is null) return "esta versión del programa no lo reconoce";
+        if (Modulo6Almacenamiento.LoNecesitaOtraCuenta(original, respaldo))
+            return "lo necesita otra cuenta de Windows que tiene encendido el Sensor: deshazlo antes desde ella";
+        return cambio.EsDeUsuario && original.UsuarioSid != Sesion.Actual.Sid && Sesion.Existe(original.UsuarioSid)
+            ? "es de otra cuenta de Windows: abre el programa desde ella"
+            : null;
     }
 
-    private static void MostrarVistaPrevia(Respaldo respaldo, Dictionary<string, Cambio> catalogo)
+    /// <summary>Por qué no hay nada que devolver y basta con olvidar esa entrada, o null si hay que devolverla a su sitio.</summary>
+    private static string? MotivoParaDejarlo(EntradaRespaldo original, Cambio cambio)
     {
-        if (respaldo.Entradas.Count > 0) Consola.Seccion("Volverán a su estado original");
-        foreach (EntradaRespaldo original in respaldo.Entradas)
-        {
-            string destino = Impedimento(original, catalogo, out Cambio? cambio) is string impedimento
-                ? "no se puede: " + impedimento
-                : "volverá a: " + cambio?.Describir(original);
-            Consola.Linea("    - " + original.Ubicacion);
-            Consola.Linea("      " + destino, ConsoleColor.DarkGray);
-        }
+        if (cambio.EsDeUsuario && !Sesion.Existe(original.UsuarioSid)) return "era de una cuenta que ya no está en este equipo";
+        // Si Windows no dejó cambiarlo y ahora está distinto, lo ha cambiado la persona o Windows: no es nuestro.
+        return original.Aplicado == false && !cambio.EstaRestaurado(cambio.Capturar(), original)
+            ? "no se llegó a cambiar, así que se queda como está"
+            : null;
+    }
 
+    private static void MostrarVistaPrevia(Respaldo respaldo, IReadOnlyList<EntradaRespaldo> entradas, ILookup<string, Conocido> conocidos)
+    {
+        foreach (EntradaRespaldo original in entradas)
+        {
+            Cambio? cambio = conocidos.ParaDeshacer(original)?.Cambio;
+            Consola.Linea("    - " + original.Ubicacion);
+            Consola.Linea("      " + Destino(respaldo, original, cambio), ConsoleColor.DarkGray);
+        }
+    }
+
+    private static string Destino(Respaldo respaldo, EntradaRespaldo original, Cambio? cambio)
+    {
+        string? impedimento = Impedimento(respaldo, original, cambio);
+        if (cambio is null || impedimento is not null) return "no se puede: " + impedimento;
+        try
+        {
+            return MotivoParaDejarlo(original, cambio) ?? "volverá a: " + cambio.Describir(original);
+        }
+        catch (Exception e)
+        {
+            return $"no se puede leer cómo está ahora ({e.Message})";
+        }
+    }
+
+    private static void MostrarSinVueltaAtras(Respaldo respaldo)
+    {
         if (respaldo.SinVueltaAtras.Count == 0) return;
         Consola.Seccion("Esto no lo puede devolver el programa");
         foreach (string hecho in respaldo.SinVueltaAtras) Consola.Parrafo("- " + hecho, 4, ConsoleColor.DarkGray);
-        Consola.Parrafo("Las apps se vuelven a instalar desde Microsoft Store.", 4);
+        Consola.Parrafo("Las apps se vuelven a instalar desde Microsoft Store: la opción T del menú abre la página de cada una.", 4);
     }
 }

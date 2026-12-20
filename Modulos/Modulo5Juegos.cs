@@ -8,6 +8,7 @@ internal static class Modulo5Juegos
     private const string BarraDeJuegos = @"Software\Microsoft\GameBar";
     private const string Graficos = @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers";
     private const string Ventanas = @"SOFTWARE\Microsoft\Windows\Dwm";
+    private const string SolucionMpo = "Solución de parpadeos (MPO)";
 
     public static List<Ajuste> Ajustes() =>
     [
@@ -61,6 +62,7 @@ internal static class Modulo5Juegos
         {
             Modulo = 5,
             Titulo = "MPO por defecto (recomendado)",
+            Grupo = SolucionMpo,
             Explicacion = "Quita los dos valores especiales y deja que Windows decida.",
             Perfiles = Perfil.Ninguno,
             Reinicio = true,
@@ -74,6 +76,7 @@ internal static class Modulo5Juegos
         {
             Modulo = 5,
             Titulo = "Solo OverlayTestMode = 5 (método clásico)",
+            Grupo = SolucionMpo,
             Explicacion = "La forma de siempre de desactivar MPO. Puede quitar parpadeos, a cambio de algo más de trabajo para la tarjeta gráfica. En las versiones más nuevas de Windows quizá no haga nada.",
             Perfiles = Perfil.Ninguno,
             Reinicio = true,
@@ -87,6 +90,7 @@ internal static class Modulo5Juegos
         {
             Modulo = 5,
             Titulo = "Último recurso: DisableOverlays = 1",
+            Grupo = SolucionMpo,
             Explicacion = "Desactiva MPO de una forma más agresiva.",
             Perfiles = Perfil.Ninguno,
             Reinicio = true,
@@ -117,7 +121,7 @@ internal static class Modulo5Juegos
         Consola.Opcion("0", "Volver sin cambiar nada");
         string? elegida = Consola.LeerOpcion("Elige una opción");
         if (!int.TryParse(elegida, out int numero) || numero < 1 || numero > opciones.Count) return;
-        Motor.Ejecutar("Solución de parpadeos (MPO)", [opciones[numero - 1]], [], equipo);
+        Motor.Ejecutar(SolucionMpo, [opciones[numero - 1]], [], equipo);
     }
 
     public static string TextoVbs(Equipo equipo) => equipo.EstadoVbs switch

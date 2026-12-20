@@ -30,7 +30,29 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
 
     public bool ProteccionDelSistema { get; set; } = true;
     public bool SePuedenCrearPuntos { get; set; } = true;
-    public bool CompresionDeMemoria { get; set; } = true;
+
+    /// <summary>Lo que hay elegido. Windows lo recuerda aunque SysMain esté parado.</summary>
+    public bool CompresionDeMemoria { get; private set; } = true;
+
+    /// <summary>Lo que está pasando: al parar SysMain se deja de comprimir, aunque nadie lo haya desactivado.</summary>
+    private bool _comprimiendo = true;
+
+    /// <summary>Modo de energía con el equipo enchufado. Vacío = Equilibrado; null = este Windows no lo ofrece.</summary>
+    public Guid? ModoDeEnergia { get; set; } = Guid.Empty;
+
+    /// <summary>true si hay una actualización esperando a que se reinicie.</summary>
+    public bool ReinicioPendiente { get; set; }
+
+    /// <summary>Servicios que no se dejan parar, como Windows Update cuando está instalando algo.</summary>
+    public HashSet<string> Ocupados { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Lo que contesta DISM a «¿conviene limpiar?».</summary>
+    public string LimpiezaRecomendada { get; set; } = "Yes";
+
+    public long CacheDeDistribucion { get; set; }
+
+    /// <summary>Lo que contesta wevtutil cuando se le pide el último arranque.</summary>
+    public string EventoDeArranque { get; set; } = "";
 
     // ---------- Preparar el escenario ----------
 
@@ -40,7 +62,11 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         _valores[$"{rutaCompleta}|{nombre}"] = new ValorLeido(dato, tipo);
     }
 
-    public void PonerServicio(string nombre, EstadoServicio estado) => _servicios[nombre] = estado;
+    public void PonerServicio(string nombre, EstadoServicio estado)
+    {
+        _servicios[nombre] = estado;
+        if (nombre == "SysMain") _comprimiendo = estado.EnMarcha && CompresionDeMemoria;
+    }
 
     public void PonerTarea(string ruta, bool habilitada) => _tareas[ruta] = habilitada;
 
@@ -64,6 +90,7 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         .. _planes.Select(plan => $"plan {plan}"),
         $"plan activo {_planActivo}",
         $"compresión de memoria {CompresionDeMemoria}",
+        $"modo de energía {ModoDeEnergia}",
     ];
 
     // ---------- Registro ----------
@@ -72,6 +99,24 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         _valores.GetValueOrDefault($"{Completa(deUsuario, ruta)}|{nombre}");
 
     public bool ExisteClave(bool deUsuario, string ruta) => _claves.Contains(Completa(deUsuario, ruta));
+
+    public IReadOnlyList<string> Nombres(bool deUsuario, string ruta)
+    {
+        string principio = Completa(deUsuario, ruta) + "|";
+        return _valores.Keys
+            .Where(v => v.StartsWith(principio, StringComparison.OrdinalIgnoreCase))
+            .Select(v => v[principio.Length..])
+            .ToList();
+    }
+
+    public IReadOnlyList<string> Subclaves(bool deUsuario, string ruta)
+    {
+        string principio = Completa(deUsuario, ruta) + @"\";
+        return _claves
+            .Where(c => c.StartsWith(principio, StringComparison.OrdinalIgnoreCase) && !c[principio.Length..].Contains('\\'))
+            .Select(c => c[principio.Length..])
+            .ToList();
+    }
 
     public void Escribir(bool deUsuario, string ruta, string nombre, object dato, RegistryValueKind tipo)
     {
@@ -121,13 +166,14 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
     public void IntentarDetener(string nombre)
     {
         Anotar("detener " + nombre);
-        _servicios[nombre] = _servicios[nombre] with { EnMarcha = false };
+        if (Ocupados.Contains(nombre)) return;
+        PonerServicio(nombre, _servicios[nombre] with { EnMarcha = false });
     }
 
     public void IntentarArrancar(string nombre)
     {
         Anotar("arrancar " + nombre);
-        _servicios[nombre] = _servicios[nombre] with { EnMarcha = true };
+        PonerServicio(nombre, _servicios[nombre] with { EnMarcha = true });
     }
 
     // ---------- Tareas ----------
@@ -154,10 +200,22 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
 
     public string Nombre(Guid plan) => plan.ToString("D");
 
+    public Guid? ModoEnchufado() => ModoDeEnergia;
+
+    public void PonerModoEnchufado(Guid modo)
+    {
+        Anotar("modo de energía " + modo);
+        ModoDeEnergia = modo;
+    }
+
     // ---------- Herramientas ----------
+
+    public void Abrir(string direccion) => Anotar("abrir " + direccion);
 
     public ResultadoProceso Ejecutar(string programa, string[] argumentos, int segundosMaximos)
     {
+        // El programa solo puede usar las herramientas de System32, nunca otra que se llame igual.
+        Assert.StartsWith(Rutas.System32 + @"\", programa);
         string orden = Path.GetFileName(programa) + " " + string.Join(' ', argumentos);
         if (orden == "fsutil.exe behavior set disablelastaccess 1")
         {
@@ -166,10 +224,10 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
                 unchecked((int)0x80000001));
             return Bien();
         }
-        if (orden.Contains("Get-MMAgent")) return Bien(CompresionDeMemoria.ToString());
+        if (orden.Contains("Get-MMAgent")) return Bien(_comprimiendo.ToString());
         if (orden.Contains("Disable-MMAgent -MemoryCompression") || orden.Contains("Enable-MMAgent -MemoryCompression"))
         {
-            CompresionDeMemoria = orden.Contains("Enable-MMAgent");
+            CompresionDeMemoria = _comprimiendo = orden.Contains("Enable-MMAgent");
             Anotar($"compresión de memoria = {CompresionDeMemoria}");
             return Bien();
         }
@@ -204,6 +262,27 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         }
         if (orden.Contains("Get-AppxPackage"))
             return Bien("USUARIO|Microsoft.BingNews|Microsoft.BingNews_1.0.0.0_x64__8wekyb3d8bbwe|False");
+        if (orden.Contains("Microsoft.Update.SystemInfo")) return Bien($"REINICIO={ReinicioPendiente}\nOCUPADO=False");
+        if (orden.Contains("Get-DeliveryOptimizationPerfSnap")) return Bien(CacheDeDistribucion.ToString());
+        if (orden.Contains("Delete-DeliveryOptimizationCache -Force"))
+        {
+            Anotar("vaciar Optimización de distribución");
+            CacheDeDistribucion = 0;
+            return Bien();
+        }
+        if (orden == "Dism.exe /Online /English /Cleanup-Image /AnalyzeComponentStore")
+        {
+            // Copiado de un Windows 11 25H2.
+            return Bien("Component Store (WinSxS) information:\r\n\r\nActual Size of Component Store : 12.95 GB\r\n\r\n" +
+                "    Backups and Disabled Features : 3.74 GB\r\n    Cache and Temporary Data :  0 bytes\r\n\r\n" +
+                $"Component Store Cleanup Recommended : {LimpiezaRecomendada}\r\n\r\nThe operation completed successfully.");
+        }
+        if (orden == "Dism.exe /Online /English /Cleanup-Image /StartComponentCleanup")
+        {
+            Anotar(orden);
+            return Bien();
+        }
+        if (orden.StartsWith("wevtutil.exe qe ", StringComparison.Ordinal)) return Bien(EventoDeArranque);
         if (orden == "ipconfig.exe /flushdns" || orden.Contains("Optimize-Volume")) return Bien();
         return Mal("la simulación no conoce esta orden: " + orden);
     }

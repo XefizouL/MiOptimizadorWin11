@@ -12,4 +12,7 @@ internal enum Resultado
 
     /// <summary>Hecho, pero alguna cosa no se ha podido cambiar; por ejemplo, un ajuste que Windows protege.</summary>
     ConAvisos = 3,
+
+    /// <summary>La revisión ha encontrado ajustes que ya no están como se dejaron, y siguen sin reponer.</summary>
+    HayCambios = 4,
 }

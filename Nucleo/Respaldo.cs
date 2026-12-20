@@ -29,6 +29,15 @@ public sealed class EntradaRespaldo
     public bool? InicioRetrasado { get; set; }
     public bool? EstabaEnMarcha { get; set; }
     public bool? TareaHabilitada { get; set; }
+
+    /// <summary>
+    /// true = se cambió y se comprobó; false = el programa nunca ha podido cambiarlo; null = no se sabe, porque la versión
+    /// 1.0 no lo apuntaba o porque el programa se cerró a mitad.
+    /// </summary>
+    public bool? Aplicado { get; set; }
+
+    /// <summary>Qué se puso en su lugar, para saber después si sigue puesto.</summary>
+    public string? Objetivo { get; set; }
 }
 
 /// <summary>Lo que se guarda en backup_original.json.</summary>
@@ -73,6 +82,9 @@ internal sealed class Respaldo
     };
 
     private readonly ContenidoRespaldo _contenido;
+
+    /// <summary>Lo que seguro que el programa no había cambiado antes del intento de ahora.</summary>
+    private readonly HashSet<EntradaRespaldo> _sinTocar = [];
 
     private Respaldo(ContenidoRespaldo contenido) => _contenido = contenido;
 
@@ -123,11 +135,54 @@ internal sealed class Respaldo
     {
         foreach (EntradaRespaldo estado in estados)
         {
-            bool yaGuardado = _contenido.Entradas.Exists(e =>
-                e.Id.Equals(estado.Id, StringComparison.OrdinalIgnoreCase) && e.UsuarioSid == estado.UsuarioSid);
-            if (!yaGuardado) _contenido.Entradas.Add(estado);
+            EntradaRespaldo? guardada = Buscar(estado);
+            if (guardada is null) _contenido.Entradas.Add(guardada = estado);
+            else if (guardada.Aplicado != false) continue;
+
+            // Se va a intentar. Si la ventana se cierra a mitad no se sabrá si se cambió, y tiene que poder revertirse.
+            guardada.Aplicado = null;
+            _sinTocar.Add(guardada);
         }
         Guardar();
+    }
+
+    /// <summary>La entrada guardada de esa misma cosa y esa misma persona, o null si no hay.</summary>
+    public EntradaRespaldo? Buscar(EntradaRespaldo estado) => _contenido.Entradas.Find(e =>
+        e.Id.Equals(estado.Id, StringComparison.OrdinalIgnoreCase) && e.UsuarioSid == estado.UsuarioSid);
+
+    /// <summary>Apunta qué se ha puesto y qué no, para poder revisarlo más adelante.</summary>
+    public void AnotarResultados(IEnumerable<(Pendiente Pendiente, bool? Aplicado)> resultados)
+    {
+        foreach ((Pendiente pendiente, bool? aplicado) in resultados)
+        {
+            if (Buscar(pendiente.Actual) is not EntradaRespaldo entrada) continue;
+            if (aplicado == true)
+            {
+                entrada.Aplicado = true;
+                entrada.Objetivo = pendiente.Cambio.Objetivo;
+            }
+            else if (aplicado == false && _sinTocar.Contains(entrada))
+            {
+                entrada.Aplicado ??= false; // Si otra vez sí se pudo, o no se sabe, se queda como estaba: hay algo que revertir.
+            }
+        }
+        Guardar();
+    }
+
+    /// <summary>
+    /// La persona ha elegido algo que ya estaba puesto. No cambia nada en Windows, pero si antes había elegido otra cosa
+    /// para lo mismo, como en las opciones contra parpadeos, la que vale ahora es esta.
+    /// </summary>
+    public void AnotarElegidos(IEnumerable<Pendiente> yaPuestos)
+    {
+        bool hayCambios = false;
+        foreach ((Cambio cambio, EntradaRespaldo actual) in yaPuestos)
+        {
+            if (Buscar(actual) is not { Objetivo: string anterior } entrada || anterior == cambio.Objetivo) continue;
+            entrada.Objetivo = cambio.Objetivo;
+            hayCambios = true;
+        }
+        if (hayCambios) Guardar();
     }
 
     public void AnotarSinVueltaAtras(string texto)
@@ -140,6 +195,17 @@ internal sealed class Respaldo
     public void Quitar(EntradaRespaldo entrada)
     {
         _contenido.Entradas.Remove(entrada);
+        // Si otra entrada usa una carpeta del Registro que creó el programa, hereda el encargo de quitarla al final.
+        foreach (string clave in entrada.ClavesQueNoExistian ?? [])
+        {
+            string raiz = entrada.Id[..entrada.Id.IndexOf('\\')];
+            EntradaRespaldo? heredera = _contenido.Entradas.Find(otra => otra.UsuarioSid == entrada.UsuarioSid
+                && (otra.Id.StartsWith($@"{raiz}\{clave}|", StringComparison.OrdinalIgnoreCase)
+                    || otra.Id.StartsWith($@"{raiz}\{clave}\", StringComparison.OrdinalIgnoreCase)));
+            if (heredera is null) continue;
+            heredera.ClavesQueNoExistian ??= [];
+            if (!heredera.ClavesQueNoExistian.Contains(clave, StringComparer.OrdinalIgnoreCase)) heredera.ClavesQueNoExistian.Add(clave);
+        }
         Guardar();
     }
 
