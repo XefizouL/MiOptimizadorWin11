@@ -1,0 +1,17 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaExtras"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Extras" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Otras herramientas: parpadeos de pantalla, apps de la Tienda que se quitaron y aislamiento del núcleo." />
+        <ui:InfoBar
+            Title="Esta sección se está terminando."
+            IsClosable="False"
+            IsOpen="True"
+            Severity="Informational" />
+    </StackPanel>
+</Page>

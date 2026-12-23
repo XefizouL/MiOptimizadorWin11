@@ -1,0 +1,175 @@
+<ui:FluentWindow
+    x:Class="MiOptimizadorWin11.Ventana.Ventanas.VentanaPrincipal"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:paginas="clr-namespace:MiOptimizadorWin11.Ventana.Paginas"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="MiOptimizadorWin11"
+    Width="1180"
+    Height="780"
+    MinWidth="900"
+    MinHeight="600"
+    ExtendsContentIntoTitleBar="True"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterScreen">
+    <!--  El fondo (Mica o color liso) lo pone Tema.PrepararVentana: aquí no se pone Background.  -->
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar
+            x:Name="BarraTitulo"
+            Title="MiOptimizadorWin11"
+            Grid.Row="0">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="Wrench24" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!--  Franja de arriba: simulación, tema y versión  -->
+        <Grid Grid.Row="1" Margin="16,4,16,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <ui:ToggleSwitch
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                Content="Modo simulación (vista previa sin cambiar nada)"
+                IsChecked="{Binding Simulacion, Mode=TwoWay}"
+                IsEnabled="{Binding PuedeCambiarSimulacion, Mode=OneWay}"
+                ToolTip="Con la simulación encendida verás todo lo que haría el programa, sin cambiar nada. No se puede cambiar mientras el programa está trabajando."
+                ToolTipService.ShowOnDisabled="True" />
+
+            <TextBlock
+                Grid.Column="1"
+                Margin="24,0,8,0"
+                VerticalAlignment="Center"
+                Text="Tema:" />
+            <ComboBox
+                x:Name="ListaTemas"
+                Grid.Column="2"
+                MinWidth="150"
+                VerticalAlignment="Center"
+                SelectedIndex="{Binding TemaElegido, Mode=TwoWay}">
+                <!--  El orden es el de ModoTema: Sistema, Claro, Oscuro  -->
+                <ComboBoxItem Content="Automático" />
+                <ComboBoxItem Content="Claro" />
+                <ComboBoxItem Content="Oscuro" />
+            </ComboBox>
+
+            <TextBlock
+                Grid.Column="3"
+                Margin="24,0,0,0"
+                VerticalAlignment="Center"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Text="{Binding TextoVersion, Mode=OneWay}" />
+        </Grid>
+
+        <!--  Solo se ve con la simulación encendida  -->
+        <ui:InfoBar
+            Title="Simulación encendida:"
+            Grid.Row="2"
+            Margin="16,0,16,8"
+            IsClosable="False"
+            IsOpen="{Binding Simulacion, Mode=OneWay}"
+            Message="verás lo que haría el programa, pero no se cambia nada."
+            Severity="Warning" />
+
+        <ui:NavigationView
+            x:Name="Navegacion"
+            Grid.Row="3"
+            FrameMargin="0"
+            IsBackButtonVisible="Collapsed"
+            IsPaneToggleVisible="True"
+            OpenPaneLength="230"
+            PaneDisplayMode="Left">
+            <ui:NavigationView.MenuItems>
+                <ui:NavigationViewItem
+                    Content="Inicio"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="inicio"
+                    TargetPageType="{x:Type paginas:PaginaInicio}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Home24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Ajustes"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="ajustes"
+                    TargetPageType="{x:Type paginas:PaginaAjustes}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Options24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Memoria y apps"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="memoria-y-apps"
+                    TargetPageType="{x:Type paginas:PaginaMemoriaYApps}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="DataUsage24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Limpieza"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="limpieza"
+                    TargetPageType="{x:Type paginas:PaginaLimpieza}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Broom24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Medir y revisar"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="medir-y-revisar"
+                    TargetPageType="{x:Type paginas:PaginaMedirYRevisar}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="DataHistogram24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Seguridad"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="seguridad"
+                    TargetPageType="{x:Type paginas:PaginaSeguridad}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="ShieldCheckmark24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem
+                    Content="Extras"
+                    NavigationCacheMode="Enabled"
+                    TargetPageTag="extras"
+                    TargetPageType="{x:Type paginas:PaginaExtras}">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Toolbox24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+            </ui:NavigationView.MenuItems>
+
+            <ui:NavigationView.ContentOverlay>
+                <Grid>
+                    <ui:SnackbarPresenter x:Name="PresentadorAvisos" />
+                </Grid>
+            </ui:NavigationView.ContentOverlay>
+        </ui:NavigationView>
+
+        <!--  Uno solo por ventana y el último, para que los diálogos queden encima de todo  -->
+        <ui:ContentDialogHost
+            x:Name="AnfitrionDialogos"
+            Grid.Row="0"
+            Grid.RowSpan="4" />
+    </Grid>
+</ui:FluentWindow>

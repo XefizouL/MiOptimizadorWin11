@@ -1,0 +1,167 @@
+<ui:FluentWindow
+    x:Class="MiOptimizadorWin11.Ventana.Ventanas.VentanaOperacion"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Title="MiOptimizadorWin11"
+    Width="900"
+    Height="640"
+    MinWidth="640"
+    MinHeight="420"
+    ExtendsContentIntoTitleBar="True"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ShowInTaskbar="False"
+    WindowCornerPreference="Round"
+    WindowStartupLocation="CenterOwner">
+    <!--  La ventana donde el motor trabaja: lo que va haciendo, sus preguntas y el resultado.  -->
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar
+            x:Name="BarraTitulo"
+            Title="MiOptimizadorWin11"
+            Grid.Row="0"
+            ShowMinimize="False">
+            <ui:TitleBar.Icon>
+                <ui:SymbolIcon Symbol="Wrench24" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <!--  Qué se está haciendo y si sigue en marcha  -->
+        <Grid Grid.Row="1" Margin="24,8,24,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock
+                    x:Name="TextoTitulo"
+                    FontSize="20"
+                    FontWeight="SemiBold"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    x:Name="TextoEstado"
+                    Margin="0,4,0,0"
+                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                    Text="Trabajando…"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+            <ui:ProgressRing
+                x:Name="Anillo"
+                Grid.Column="1"
+                Width="32"
+                Height="32"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center"
+                IsIndeterminate="True" />
+        </Grid>
+
+        <!--  Lo que escribe el motor, línea a línea  -->
+        <Border
+            Grid.Row="2"
+            Margin="24,0,24,12"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <ScrollViewer
+                x:Name="Desplazador"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Registro" Margin="16,12,16,12" />
+            </ScrollViewer>
+        </Border>
+
+        <!--  Las preguntas del motor se contestan aquí mismo, nunca en otra ventana  -->
+        <StackPanel Grid.Row="3" Margin="24,0,24,0">
+            <Border
+                x:Name="BarraPregunta"
+                Margin="0,0,0,12"
+                Padding="16,12,16,12"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource SystemFillColorCautionBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Visibility="Collapsed">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        x:Name="TextoPregunta"
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        FontWeight="SemiBold"
+                        TextWrapping="Wrap" />
+                    <StackPanel
+                        Grid.Column="1"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <ui:Button
+                            x:Name="BotonSi"
+                            MinWidth="90"
+                            Appearance="Primary"
+                            Click="AlPulsarSi"
+                            Content="Sí" />
+                        <ui:Button
+                            x:Name="BotonNo"
+                            MinWidth="90"
+                            Margin="8,0,0,0"
+                            Click="AlPulsarNo"
+                            Content="No" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border
+                x:Name="BarraOpciones"
+                Margin="0,0,0,12"
+                Padding="16,12,16,4"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource SystemFillColorCautionBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock
+                        x:Name="TextoOpciones"
+                        FontWeight="SemiBold"
+                        TextWrapping="Wrap" />
+                    <WrapPanel x:Name="ListaOpciones" Margin="0,8,0,0" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!--  Cómo ha terminado y el botón de cerrar, que solo se puede pulsar al final  -->
+        <Grid Grid.Row="4" Margin="24,0,24,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ui:InfoBar
+                x:Name="BarraResultado"
+                Grid.Column="0"
+                VerticalAlignment="Center"
+                IsClosable="False" />
+            <ui:Button
+                x:Name="BotonCerrar"
+                Grid.Column="1"
+                MinWidth="110"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center"
+                Appearance="Primary"
+                Click="AlPulsarCerrar"
+                Content="Cerrar"
+                IsEnabled="False" />
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

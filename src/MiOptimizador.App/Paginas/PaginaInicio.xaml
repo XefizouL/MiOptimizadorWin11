@@ -1,0 +1,227 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaInicio"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Inicio" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Cómo es tu equipo y los dos perfiles recomendados. Antes de cambiar nada verás siempre la lista completa." />
+
+        <!--  Avisos: solo se ven cuando hace falta  -->
+        <ui:InfoBar
+            Title="Sin carpeta de datos no se cambia nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaCarpeta, Mode=OneWay}"
+            Message="{Binding TextoProblemaCarpeta, Mode=OneWay}"
+            Severity="Error" />
+        <ui:InfoBar
+            Title="Este programa solo hace cambios en Windows 11."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding NoEsWindows11, Mode=OneWay}"
+            Message="Puedes ver los datos y usar la simulación, pero no se cambiará nada en este equipo."
+            Severity="Warning" />
+        <ui:InfoBar
+            Title="El permiso de administrador es de otra cuenta."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayOtraCuenta, Mode=OneWay}"
+            Message="{Binding TextoOtraCuenta, Mode=OneWay}"
+            Severity="Informational" />
+        <ui:InfoBar
+            Title="No he podido leer los datos de tu equipo."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayError, Mode=OneWay}"
+            Message="{Binding TextoError, Mode=OneWay}"
+            Severity="Error" />
+
+        <!--  Tu equipo  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Tu equipo" />
+
+        <StackPanel
+            Margin="0,4,0,12"
+            Orientation="Horizontal"
+            Visibility="{Binding EstaCargando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:ProgressRing
+                Width="24"
+                Height="24"
+                IsIndeterminate="True" />
+            <TextBlock
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource TextoSecundario}"
+                Text="Leyendo los datos de tu equipo. Puede tardar unos segundos…" />
+        </StackPanel>
+
+        <UniformGrid Columns="2" Visibility="{Binding HayDatos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            FontSize="20"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="Window24" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Windows" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Text="{Binding TextoWindows, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            FontSize="20"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="DeveloperBoard24" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Procesador" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Text="{Binding TextoProcesador, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            FontSize="20"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="Ram20" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Memoria RAM" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Text="{Binding TextoRam, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <ProgressBar
+                        Height="6"
+                        Margin="0,8,0,0"
+                        Maximum="100"
+                        Minimum="0"
+                        Value="{Binding PorcentajeRam, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoRamUso, Mode=OneWay}" />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            FontSize="20"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="Storage24" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Disco de Windows" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Text="{Binding TextoDisco, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            FontSize="20"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="{Binding IconoTipoEquipo, Mode=OneWay}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontWeight="SemiBold"
+                            Text="Tipo de equipo" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,8,0,0"
+                        Text="{Binding TextoTipoEquipo, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </ui:Card>
+        </UniformGrid>
+
+        <!--  Perfiles  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Perfiles recomendados" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Antes de cambiar nada verás la lista completa y podrás decir que no. Se guarda una copia de cómo estaba todo para poder deshacer los ajustes." />
+
+        <UniformGrid Columns="2">
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <TextBlock
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Text="Perfil Seguro" />
+                    <TextBlock
+                        Margin="0,4,0,12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Los ajustes recomendados para cualquier equipo." />
+                    <ui:Button
+                        Appearance="Primary"
+                        Command="{Binding PerfilSeguro, Mode=OneWay}"
+                        Content="Perfil Seguro">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="ShieldCheckmark24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,12,12" VerticalAlignment="Stretch">
+                <StackPanel>
+                    <TextBlock
+                        FontSize="16"
+                        FontWeight="SemiBold"
+                        Text="Perfil Gaming" />
+                    <TextBlock
+                        Margin="0,4,0,12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Incluye el perfil Seguro y añade ajustes pensados para juegos y baja latencia." />
+                    <ui:Button
+                        Command="{Binding PerfilGaming, Mode=OneWay}"
+                        Content="Perfil Gaming">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Games24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                </StackPanel>
+            </ui:Card>
+        </UniformGrid>
+    </StackPanel>
+</Page>
