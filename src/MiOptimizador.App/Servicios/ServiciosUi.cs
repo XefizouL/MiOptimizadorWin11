@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Threading;
+using MiOptimizadorWin11.Nucleo;
 using WpfUi = Wpf.Ui.Controls;
 
 namespace MiOptimizadorWin11.Ventana.Servicios;
@@ -67,5 +68,43 @@ public static class ServiciosUi
         };
         WpfUi.ContentDialogResult respuesta = await Dialogos.ShowAsync(dialogo, CancellationToken.None);
         return respuesta == WpfUi.ContentDialogResult.Primary;
+    }
+
+    /// <summary>
+    /// Enseña las licencias de las piezas de otros que lleva el programa (WPF-UI, .NET), con barra para desplazarse. La
+    /// licencia MIT pide que su aviso vaya en cada copia: este es su sitio en la ventana. Nunca lanza errores.
+    /// </summary>
+    public static async Task MostrarLicenciasAsync()
+    {
+        try
+        {
+            if (App.EnAutoprueba || Dialogos.GetDialogHostEx() is null) return;
+            var texto = new System.Windows.Controls.TextBlock
+            {
+                Text = Licencias.Texto,
+                TextWrapping = TextWrapping.Wrap,
+                FontFamily = new System.Windows.Media.FontFamily("Cascadia Mono, Consolas, Courier New"),
+                FontSize = 12,
+            };
+            var dialogo = new WpfUi.ContentDialog
+            {
+                Title = "Licencias",
+                Content = new System.Windows.Controls.ScrollViewer
+                {
+                    Content = texto,
+                    MaxHeight = 440,
+                    HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+                    VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto,
+                },
+                CloseButtonText = "Cerrar",
+                DefaultButton = WpfUi.ContentDialogButton.Close,
+                DialogMaxWidth = 760,
+            };
+            await Dialogos.ShowAsync(dialogo, CancellationToken.None);
+        }
+        catch (Exception error)
+        {
+            Bitacora.Escribir("No se han podido enseñar las licencias: " + error);
+        }
     }
 }

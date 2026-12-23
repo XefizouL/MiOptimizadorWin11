@@ -13,6 +13,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Las licencias de las piezas de otros que llevan los .exe: la licencia MIT pide que su aviso vaya en cada copia.
+         Las enseñan el botón «Licencias» de la ventana y la orden licencias de la consola (Nucleo\Licencias.cs). -->
+    <EmbeddedResource Include="..\..\LICENCIAS-DE-TERCEROS.md" LogicalName="LicenciasDeTerceros.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Todo el motor es internal. Los nombres tienen que coincidir exactamente con el AssemblyName de cada proyecto. -->
     <InternalsVisibleTo Include="MiOptimizadorWin11" />
     <InternalsVisibleTo Include="MiOptimizadorWin11-CLI" />

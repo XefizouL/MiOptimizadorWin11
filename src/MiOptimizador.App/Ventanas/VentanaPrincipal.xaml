@@ -39,6 +39,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
             <ui:ToggleSwitch
@@ -73,6 +74,16 @@
                 VerticalAlignment="Center"
                 Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                 Text="{Binding TextoVersion, Mode=OneWay}" />
+
+            <!--  La licencia MIT de WPF-UI y de .NET pide que su aviso vaya en cada copia del programa  -->
+            <ui:Button
+                Grid.Column="4"
+                Margin="8,0,0,0"
+                VerticalAlignment="Center"
+                Appearance="Transparent"
+                Command="{Binding VerLicencias, Mode=OneTime}"
+                Content="Licencias"
+                ToolTip="Las licencias de las piezas de otros que lleva el programa" />
         </Grid>
 
         <!--  Solo se ve con la simulación encendida  -->

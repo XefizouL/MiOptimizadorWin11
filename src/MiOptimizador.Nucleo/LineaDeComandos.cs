@@ -39,6 +39,10 @@ internal static class LineaDeComandos
                 // Solo mira. Termina con 0 aunque encuentre riesgos: se explican en pantalla, no son un fallo del programa.
                 Auditoria.Mostrar(Auditoria.Revisar());
                 return Resultado.Correcto;
+            case "--licencias":
+                // Solo enseña el texto: la licencia MIT pide que su aviso vaya con cada copia del programa.
+                foreach (string linea in Licencias.Texto.Split('\n')) Consola.Linea(linea);
+                return Resultado.Correcto;
             case "--ayuda" or "--help" or "-h" or "/?":
                 MostrarAyuda();
                 return Resultado.Correcto;
@@ -63,6 +67,7 @@ internal static class LineaDeComandos
         Consola.Linea("  --aplicar-seguro    Aplica el perfil Seguro, salvo lo que en el menú pide confirmación");
         Consola.Linea("  --revisar           Enseña qué ajustes ya no están como los dejaste y ofrece volver a ponerlos");
         Consola.Linea("  --revertir          Devuelve todo al estado original");
+        Consola.Linea("  --licencias         Enseña las licencias de las piezas de otros que lleva el programa");
         Consola.Linea();
         Consola.Parrafo("--revisar espera tu respuesta. Para usarla en un script sin que pregunte: " +
             "cmd /c \"MiOptimizadorWin11-CLI.exe --revisar < NUL\"");

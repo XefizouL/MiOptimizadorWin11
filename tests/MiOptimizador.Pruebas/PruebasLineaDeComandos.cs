@@ -165,6 +165,15 @@ public sealed class PruebasLineaDeComandos : PruebaSimulada
     }
 
     [Fact]
+    public void Licencias_solo_ensena_el_texto()
+    {
+        Assert.Equal(Resultado.Correcto, LineaDeComandos.Ejecutar(["--licencias"], DeMesa));
+
+        Assert.Empty(Windows.Sucesos);
+        Assert.False(Respaldo.Existe);
+    }
+
+    [Fact]
     public void Una_opcion_desconocida_no_hace_nada()
     {
         Assert.Equal(Resultado.OpcionDesconocida, LineaDeComandos.Ejecutar(["--aplicar"], DeMesa));

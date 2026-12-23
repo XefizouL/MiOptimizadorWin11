@@ -49,6 +49,9 @@ public sealed class VentanaPrincipalModelo : Observable
     /// <summary>Por ejemplo, «Versión 2.0.0».</summary>
     public string TextoVersion => "Versión " + VersionDelPrograma;
 
+    /// <summary>Enseña las licencias de las piezas de otros que lleva el programa (botón «Licencias», arriba).</summary>
+    public ComandoAsync VerLicencias { get; } = new(ServiciosUi.MostrarLicenciasAsync);
+
     /// <summary>La versión del programa, sin la marca de compilación que va detrás del «+».</summary>
     public static string VersionDelPrograma { get; } = LeerVersion();
 

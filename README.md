@@ -198,6 +198,7 @@ Para automatizar o hacer pruebas tiene también estas órdenes. Abre antes la co
 | `MiOptimizadorWin11-CLI.exe --aplicar-seguro` | Aplica el perfil Seguro |
 | `MiOptimizadorWin11-CLI.exe --revisar` | Enseña qué ajustes ya no están como los dejaste y pregunta si los vuelve a poner |
 | `MiOptimizadorWin11-CLI.exe --revertir` | Devuelve todo al estado original |
+| `MiOptimizadorWin11-CLI.exe --licencias` | Enseña las licencias de las piezas de otros que lleva el programa |
 
 Las tres primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa. `--revisar` es la única que
 espera tu respuesta. Para usarla en un script sin que pregunte: `cmd /c "MiOptimizadorWin11-CLI.exe --revisar < NUL"`. En
@@ -217,7 +218,10 @@ La ventana no entiende estas órdenes: si se las pones, te dice que uses `MiOpti
 ## Código abierto
 
 El programa tiene [licencia MIT](LICENSE): puedes usarlo, copiarlo, cambiarlo y compartirlo, siempre que conserves el aviso
-de la licencia. Se ofrece sin garantía. La ventana usa [WPF-UI](https://github.com/lepoco/wpfui), también con licencia MIT.
+de la licencia. Se ofrece sin garantía. Lleva dentro piezas de otros, también con licencia MIT: la ventana usa
+[WPF-UI](https://github.com/lepoco/wpfui), y los dos programas, .NET de Microsoft. Sus avisos están en
+[LICENCIAS-DE-TERCEROS.md](LICENCIAS-DE-TERCEROS.md) y dentro del propio programa: botón **Licencias** en la ventana, u
+orden `--licencias`.
 
 Los `.exe` no los sube nadie a mano: los compila y los publica GitHub Actions a partir de este mismo código, y cada
 compilación queda a la vista en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions). El programa no
