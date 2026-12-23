@@ -79,6 +79,8 @@ estar abierta una de las dos a la vez. La 2.0 entiende también la copia que gua
 deshacer con ella lo que aplicaste antes.
 
 No borres esa carpeta antes de revertir. Ahí está también `optimizador_log.txt`, con todo lo que ha hecho el programa.
+Cuando crece mucho (más de 5 MB), pasa a llamarse `optimizador_log.anterior.txt` y el programa empieza uno nuevo. Solo
+se guarda un registro anterior: si ya había uno, se sustituye.
 
 **Lo que no puede devolver:** las apps quitadas, los archivos borrados en las limpiezas y las capturas de Recall. El programa
 te lo avisa antes de hacer cada una. Las apps se reinstalan desde Microsoft Store (en **Extras**, **Reinstalar desde
@@ -103,8 +105,9 @@ Update cambió algo**, en **Medir y revisar**, te enseña qué es y, si quieres,
   confirmación. En los que usan el reposo moderno (S0) no cambia el plan: ofrece el modo **Mejor rendimiento** de Windows,
   y solo con el cargador puesto.
 - **Juegos** (solo Gaming): apaga la grabación oculta y activa el Modo Juego y las optimizaciones gráficas.
-- **Almacenamiento:** borra los temporales de más de 24 horas, activa el Sensor de almacenamiento solo para temporales y
-  deja de anotar cuándo se abrió cada archivo, lo que ahorra escrituras en el disco.
+- **Almacenamiento:** borra los temporales de más de 24 horas, activa el Sensor de almacenamiento solo para temporales (si
+  ya lo tenías encendido no lo toca, y respeta cada cuánto lo tuvieras puesto) y deja de anotar cuándo se abrió cada archivo,
+  lo que ahorra escrituras en el disco.
 
 Esto no está en los perfiles; solo se hace si lo eliges tú:
 

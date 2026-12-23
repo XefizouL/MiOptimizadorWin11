@@ -125,6 +125,36 @@ internal class CambioRegistro : Cambio
 }
 
 /// <summary>
+/// Pone un número solo si ese valor todavía no existe. Si ya hay uno, sea cual sea, lo eligió la persona o lo puso
+/// Windows: cuenta como puesto y no se toca, así que tampoco se guarda en el respaldo. Si no había nada, se escribe y se
+/// guarda como cualquier otro valor, y al revertir se borra. Revertir y comprobar funcionan igual que en
+/// <see cref="CambioRegistro"/>: un respaldo antiguo que guarde otro valor de antes lo devuelve como siempre.
+/// </summary>
+internal sealed class CambioRegistroSiFalta : CambioRegistro
+{
+    public CambioRegistroSiFalta(bool deUsuario, string ruta, string nombre, int valor)
+        : base(deUsuario, ruta, nombre, RegistryValueKind.DWord, valor)
+    {
+    }
+
+    /// <summary>Basta con que exista, tenga el número que tenga.</summary>
+    public override bool YaAplicado(EntradaRespaldo actual) => actual.Existia;
+
+    /// <summary>Si ya existe, se queda como está.</summary>
+    public override string DescribirObjetivo(EntradaRespaldo actual) =>
+        actual.Existia ? Describir(actual) : base.DescribirObjetivo(actual);
+
+    /// <summary>
+    /// Se vuelve a mirar justo antes de escribir: si mientras tanto alguien ha puesto un valor (la persona en
+    /// Configuración, por ejemplo), se respeta.
+    /// </summary>
+    public override void Aplicar(EntradaRespaldo actual)
+    {
+        if (!Capturar().Existia) base.Aplicar(actual);
+    }
+}
+
+/// <summary>
 /// Optimizaciones para juegos en ventana. Windows guarda varias opciones gráficas juntas en un mismo texto
 /// («SwapEffectUpgradeEnable=1;VRROptimizeEnable=0;»), así que se cambia una sin perder las demás.
 /// </summary>

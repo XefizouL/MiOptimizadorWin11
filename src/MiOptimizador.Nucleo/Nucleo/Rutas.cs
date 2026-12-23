@@ -15,6 +15,13 @@ internal static class Rutas
 
     public static string ArchivoRespaldo => Path.Combine(Datos, "backup_original.json");
     public static string ArchivoBitacora => Path.Combine(Datos, "optimizador_log.txt");
+
+    /// <summary>
+    /// El registro de actividad de antes: optimizador_log.txt pasa a llamarse así cuando pasa del tope (Bitacora.Tope).
+    /// Solo hay uno: el siguiente lo sustituye.
+    /// </summary>
+    public static string ArchivoBitacoraAnterior => Path.Combine(Datos, "optimizador_log.anterior.txt");
+
     public static string ArchivoMedicion => Path.Combine(Datos, "medicion_antes.json");
 
     /// <summary>Letra del disco donde está instalado Windows (casi siempre C).</summary>

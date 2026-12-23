@@ -2,28 +2,37 @@ using MiOptimizadorWin11.Nucleo;
 
 namespace MiOptimizadorWin11.Modulos;
 
-/// <summary>Cómo está un ajuste en este equipo, de un vistazo. Es público para que la ventana pueda enseñarlo tal cual.</summary>
+/// <summary>
+/// Cómo está un ajuste en este equipo, de un vistazo. Es público para que la ventana pueda enseñarlo tal cual. La página
+/// «Ajustes» de la ventana y --estado lo calculan igual y lo llaman igual (<see cref="EstadoAjustes.Nombre"/>).
+/// </summary>
 public enum EstadoAjuste
 {
-    /// <summary>Todo lo que existe en este equipo ya está como lo deja el ajuste. En la consola, «[puesto]».</summary>
+    /// <summary>Todo lo que existe en este equipo ya está como lo deja el ajuste. En --estado, «[ya aplicado]».</summary>
     YaAplicado,
 
-    /// <summary>No hay nada puesto. En la consola, «[sin poner]».</summary>
+    /// <summary>No hay nada puesto. En --estado, «[pendiente]».</summary>
     Pendiente,
 
-    /// <summary>Una parte está puesta y otra no. En la consola, «[a medias]».</summary>
+    /// <summary>Una parte está puesta y otra no. En --estado, «[a medias]».</summary>
     AMedias,
 
-    /// <summary>Windows no deja que otros programas lo cambien: se sabe de antemano o falló la última vez.</summary>
+    /// <summary>
+    /// Windows no deja que otros programas lo cambien: se sabe de antemano o falló la última vez. En --estado,
+    /// «[protegido por Windows]», con el motivo debajo.
+    /// </summary>
     ProtegidoPorWindows,
 
-    /// <summary>No conviene o no sirve en este equipo, por lo que dice el propio ajuste.</summary>
+    /// <summary>
+    /// No conviene o no sirve en este equipo, por lo que dice el propio ajuste. En --estado, «[no se ofrece aquí]», con el
+    /// motivo debajo.
+    /// </summary>
     NoSeOfrece,
 
-    /// <summary>Este equipo no tiene nada de lo que cambia el ajuste. En la consola, «[no disponible aquí]».</summary>
+    /// <summary>Este equipo no tiene nada de lo que cambia el ajuste. En --estado, «[no disponible aquí]».</summary>
     NoDisponibleAqui,
 
-    /// <summary>No se ha podido leer ninguno de sus cambios. En la consola también sale «[no disponible aquí]».</summary>
+    /// <summary>No se ha podido leer ninguno de sus cambios. En --estado, «[no se ha podido leer]».</summary>
     NoSeSabe,
 }
 
@@ -74,6 +83,28 @@ internal sealed record EstadoDeAjuste(Ajuste Ajuste, EstadoAjuste Estado, string
 internal static class EstadoAjustes
 {
     /// <summary>
+    /// El nombre de cada estado, el de la insignia de cada ajuste en la página «Ajustes» de la ventana. --estado usa el
+    /// mismo, en minúsculas y entre corchetes (<see cref="Marca"/>).
+    /// </summary>
+    public static string Nombre(EstadoAjuste estado) => estado switch
+    {
+        EstadoAjuste.YaAplicado => "Ya aplicado",
+        EstadoAjuste.Pendiente => "Pendiente",
+        EstadoAjuste.AMedias => "A medias",
+        EstadoAjuste.ProtegidoPorWindows => "Protegido por Windows",
+        EstadoAjuste.NoSeOfrece => "No se ofrece aquí",
+        EstadoAjuste.NoDisponibleAqui => "No disponible aquí",
+        _ => "No se ha podido leer",
+    };
+
+    /// <summary>Cómo sale el estado en --estado: «[ya aplicado]», «[protegido por Windows]»...</summary>
+    public static string Marca(EstadoAjuste estado)
+    {
+        string nombre = Nombre(estado);
+        return $"[{char.ToLowerInvariant(nombre[0])}{nombre[1..]}]";
+    }
+
+    /// <summary>
     /// Cómo está cada ajuste de la lista, sin cambiar nada ni enseñar nada. Con conBloqueos también mira si el ajuste
     /// sirve en este equipo, y eso puede tardar (lo de Recall pregunta a PowerShell): en la ventana, fuera de su hilo.
     /// </summary>
@@ -92,10 +123,15 @@ internal static class EstadoAjustes
         return Calcular(equipo, ajustes, AbrirRespaldoSinAvisar(), conBloqueos);
     }
 
-    /// <summary>La opción --estado. No mira si cada ajuste conviene, porque eso puede tardar mucho.</summary>
+    /// <summary>
+    /// La opción --estado. Cada ajuste sale con el mismo estado que en la página «Ajustes» de la ventana: se calcula igual
+    /// (mira si Windows lo protege, si conviene en este equipo y lo que apunta el respaldo) y se llama igual. Mirar si
+    /// conviene puede tardar unos segundos, porque lo de Recall pregunta a PowerShell.
+    /// </summary>
     public static void Mostrar(Equipo equipo)
     {
         Consola.Titulo("CÓMO ESTÁ CADA AJUSTE (solo lectura)");
+        Respaldo? respaldo = AbrirRespaldoSinAvisar();
         int modulo = 0;
         foreach (Ajuste ajuste in Catalogo.Ajustes(equipo))
         {
@@ -104,12 +140,12 @@ internal static class EstadoAjustes
                 modulo = ajuste.Modulo;
                 Consola.Seccion(Catalogo.NombreDelModulo(modulo));
             }
-            MostrarAjuste(Leer(ajuste, equipo, respaldo: null, conBloqueos: false));
+            MostrarAjuste(Leer(ajuste, equipo, respaldo, conBloqueos: true));
         }
 
         Consola.Seccion("SOLUCIÓN DE PARPADEOS (MPO)");
-        MostrarAjuste(Leer(Modulo5Juegos.OpcionesMpo()[0], equipo, respaldo: null, conBloqueos: false));
-        MostrarMultimedia(equipo);
+        MostrarAjuste(Leer(Modulo5Juegos.OpcionesMpo()[0], equipo, respaldo, conBloqueos: true));
+        MostrarMultimedia(equipo, respaldo);
         MostrarRespaldo();
     }
 
@@ -225,15 +261,18 @@ internal static class EstadoAjustes
         }
     }
 
+    /// <summary>
+    /// Un ajuste de --estado: su estado entre corchetes, el mismo que en la ventana; si está protegido o no se ofrece, el
+    /// motivo corto debajo, partido al ancho de la consola; y después cómo está cada cambio, como siempre.
+    /// </summary>
     private static void MostrarAjuste(EstadoDeAjuste estado)
     {
-        // La marca sale de lo que se ha podido leer, como siempre, y no de Estado: así --estado enseña lo mismo que antes.
-        int existentes = estado.Existentes, puestos = estado.Puestos;
-        string marca = existentes == 0 ? "[no disponible aquí]"
-            : puestos == existentes ? "[puesto]"
-            : puestos == 0 ? "[sin poner]"
-            : "[a medias]";
-        Consola.Linea($"    {marca} {estado.Ajuste.Titulo}", puestos > 0 && puestos == existentes ? ConsoleColor.Green : null);
+        Consola.Linea($"    {Marca(estado.Estado)} {estado.Ajuste.Titulo}",
+            estado.Estado == EstadoAjuste.YaAplicado ? ConsoleColor.Green : null);
+        // En los demás estados, el motivo (si lo hay) es un error al leer un cambio, y ya sale abajo, en la línea de
+        // ese cambio.
+        if (estado is { Estado: EstadoAjuste.ProtegidoPorWindows or EstadoAjuste.NoSeOfrece, Motivo: string motivo })
+            Consola.Parrafo("Motivo: " + motivo, 6, ConsoleColor.DarkGray);
         foreach (EstadoDeCambio cambio in estado.Cambios)
         {
             string detalle = cambio.Error is not null ? $"no se puede leer ({cambio.Error})"
@@ -247,12 +286,12 @@ internal static class EstadoAjustes
     /// Las opciones de Multimedia que dejan lo que trae Windows, igual que en MPO, y los dos números tal cual están ahora:
     /// así se ve también un valor que haya puesto otro programa.
     /// </summary>
-    private static void MostrarMultimedia(Equipo equipo)
+    private static void MostrarMultimedia(Equipo equipo, Respaldo? respaldo)
     {
         Consola.Seccion("MULTIMEDIA (MMCSS)");
         IReadOnlyList<Ajuste> opciones = Multimedia.Opciones();
-        MostrarAjuste(Leer(opciones[0], equipo, respaldo: null, conBloqueos: false));
-        MostrarAjuste(Leer(opciones[2], equipo, respaldo: null, conBloqueos: false));
+        MostrarAjuste(Leer(opciones[0], equipo, respaldo, conBloqueos: true));
+        MostrarAjuste(Leer(opciones[2], equipo, respaldo, conBloqueos: true));
         Consola.Linea("    Valores exactos de ahora:");
         MostrarValorMultimedia("SystemResponsiveness", reserva: true);
         MostrarValorMultimedia("NetworkThrottlingIndex", reserva: false);

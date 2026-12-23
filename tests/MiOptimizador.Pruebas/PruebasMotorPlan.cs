@@ -133,6 +133,44 @@ public sealed class PruebasMotorPlan : PruebaSimulada
     }
 
     [Fact]
+    public void Quitar_apps_ensena_el_nombre_que_conoces_y_entre_parentesis_el_de_Windows()
+    {
+        List<Accion> acciones = Modulo2Bloatware.Limpiezas();
+        // Sí a «Quitar apps sobrantes» y no a «¿Aplico ahora…?»: no se quita nada.
+        var pantalla = new Grabadora(true, false);
+
+        Resultado resultado;
+        using (Consola.Usar(pantalla)) resultado = Motor.Ejecutar("PRUEBA DE APPS", [], acciones, DeMesa());
+
+        // El Windows simulado solo tiene Noticias: sale con el nombre de la pregunta y, entre paréntesis, el de Windows.
+        List<string> esperado =
+        [
+            "Titulo|PRUEBA DE APPS",
+            "Linea|DarkGray|  Leyendo cómo está ahora tu equipo. Puede tardar unos segundos...",
+            "Seccion|No hace falta tocar o no se puede en este equipo",
+            "Parrafo|4|DarkGray|- Quitar la app Obtener ayuda: no hace falta en este equipo",
+            "Seccion|¿Lo quieres? Quitar apps sobrantes",
+            "Parrafo|4||" + acciones[0].Pregunta,
+            "Parrafo|4|Cyan|- Noticias (Microsoft.BingNews)",
+            "Confirmar|¿Lo incluyo?|S",
+            "Titulo|VISTA PREVIA: lo que cambiaría en tu equipo",
+            "Seccion|Limpiezas",
+            "Linea|Cyan|    Quitar apps sobrantes  (no se puede deshacer)",
+            "Linea|DarkGray|      - Noticias (Microsoft.BingNews)",
+            "Linea||",
+            "Confirmar|¿Aplico ahora 0 cambios y 1 limpieza?|N",
+            "Linea||  No se ha cambiado nada.",
+        ];
+        Assert.Equal(esperado, pantalla.Llamadas);
+        Assert.Equal(Resultado.NoSeHaHecho, resultado);
+        Assert.Empty(Windows.Sucesos);
+
+        // La vista previa de la ventana enseña las mismas líneas.
+        Plan plan = Motor.Preparar("PRUEBA DE APPS", [], Modulo2Bloatware.Limpiezas(), DeMesa());
+        Assert.Equal("Noticias (Microsoft.BingNews)", Assert.Single(Assert.Single(plan.Limpiezas).Detalle));
+    }
+
+    [Fact]
     public void Aplicar_el_plan_con_una_parte_solo_cambia_esa_parte()
     {
         Equipo equipo = DeMesa();

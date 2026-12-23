@@ -120,6 +120,29 @@ public sealed class PruebasEnMaquinaReal : IDisposable
         }
     }
 
+    [SoloEnGitHub("vacía de verdad la memoria en espera de baja prioridad")]
+    public void Vaciar_de_verdad_la_memoria_en_espera_de_baja_prioridad_funciona()
+    {
+        IListasDeMemoria listasAntes = LimpiadorMemoria.Listas;
+        bool simulacionAntes = Motor.Simulacion;
+        LimpiadorMemoria.Listas = new ListasDeMemoriaDeWindows();
+        Motor.Simulacion = false;
+        try
+        {
+            // Solo la orden 5, la del botón «Suave»: es la que menos molesta. La 4, la 3 y la 2 no se prueban aquí.
+            ResultadoMemoria resultado = LimpiadorMemoria.Ejecutar(OrdenMemoria.VaciarEnEsperaBaja);
+
+            Assert.True(resultado.Hecho, resultado.Mensaje);
+            Assert.Equal(OrdenMemoria.VaciarEnEsperaBaja, resultado.Orden);
+            Assert.False(string.IsNullOrWhiteSpace(resultado.Mensaje));
+        }
+        finally
+        {
+            LimpiadorMemoria.Listas = listasAntes;
+            Motor.Simulacion = simulacionAntes;
+        }
+    }
+
     private static void UsarOtraCarpeta() => Rutas.Datos = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), $"MiOptimizadorWin11_{Guid.NewGuid():N}");
 

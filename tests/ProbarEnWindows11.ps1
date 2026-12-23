@@ -24,7 +24,7 @@
     cambiar nada.
 
     Todo queda escrito en resultado.log, junto a este archivo. Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
-    Son hasta 75 comprobaciones, 77 con -Gui; con -Reiniciar, hasta 78 y 80. Algunas dependen del equipo (la protección
+    Son hasta 77 comprobaciones, 79 con -Gui; con -Reiniciar, hasta 80 y 82. Algunas dependen del equipo (la protección
     UCPD, la seguridad de Windows entre las apps de inicio, la Tienda, una actualización esperando a reiniciar...).
 #>
 param(
@@ -324,6 +324,22 @@ function Aplicar-Perfil([string] $Perfil, [string] $Opcion, [string[]] $Teclas) 
             $salida.Texto -match 'Desactivar los Widgets: Windows no deja' -and $salida.Texto -notmatch 'AllowNewsAndInterests')
     }
     @{ Perfil = $Perfil; Antes = $antes; Aplicado = $aplicado; Guardado = $guardado; Telemetria = $telemetria }
+}
+
+# Desde la 2.0.0, el Sensor de almacenamiento se respeta: si ya estaba encendido, no se toca nada suyo (tampoco cada cuánto
+# se pone en marcha); si estaba apagado, puede encenderse para los temporales, pero cada cuánto (2048) solo se pone si no
+# había nada elegido. No va dentro de Aplicar-Perfil porque las versiones 1.x sí lo cambiaban, y la prueba de los
+# respaldos viejos aplica los perfiles con ellas.
+function Comprobar-Sensor([hashtable] $Ronda) {
+    $antes, $aplicado = $Ronda.Antes, $Ronda.Aplicado
+    $politica = 'registro:HKCU\Software\Microsoft\Windows\CurrentVersion\StorageSense\Parameters\StoragePolicy'
+    $encendido = $antes["$politica|01"] -eq 'DWord 1'
+    $delSensor = @(Comparar-Fotos $antes $aplicado | Where-Object { $_ -match '^(registro|clave):.*StorageSense' })
+    # Si estaba apagado, solo cuenta que cambie una frecuencia que ya había.
+    if (-not $encendido) { $delSensor = @($delSensor -eq "$politica|2048" | Where-Object { $antes.ContainsKey($_) }) }
+    Comprobar-Que "$($Ronda.Perfil): respeta lo que ya tenía puesto el Sensor de almacenamiento" ($delSensor.Count -eq 0) (
+        "estaba $(if ($encendido) { 'encendido' } else { 'apagado' })" +
+        $(if ($delSensor) { ': ' + (Explicar-Diferencias $delSensor $antes $aplicado) }))
 }
 
 function Revertir-Perfil([hashtable] $Ronda) {
@@ -755,7 +771,9 @@ else {
 
     # ---------- 3. Perfil Seguro ----------
 
-    Revertir-Perfil (Aplicar-Perfil 'Seguro' -Opcion '--aplicar-seguro')
+    $seguro = Aplicar-Perfil 'Seguro' -Opcion '--aplicar-seguro'
+    Comprobar-Sensor $seguro
+    Revertir-Perfil $seguro
 
     # ---------- 4. Lo que no está en los perfiles ----------
 
@@ -777,6 +795,7 @@ else {
 
     # Hay como mucho doce preguntas. Las S que sobren solo encienden y apagan la simulación en el menú antes de salir.
     $ronda = Aplicar-Perfil 'Gaming' -Teclas (@('2') + @('S') * 12 + @('0'))
+    Comprobar-Sensor $ronda
 
     $quedan = @(Leer-Apps)
     $quitadas = @($apps | Where-Object { $quedan -notcontains $_ })

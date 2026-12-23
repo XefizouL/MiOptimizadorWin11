@@ -1,7 +1,8 @@
 name: Compilar MiOptimizadorWin11
 
-# Para publicar una versión nueva: cambia <Version> en Directory.Build.props y sube una etiqueta con ese número
-# (por ejemplo v2.0.0). Lanzarlo a mano desde la pestaña Actions compila y prueba, pero no publica nada.
+# Para publicar una versión nueva: cambia <Version> en Directory.Build.props y la versión de los dos app.manifest, y sube
+# una etiqueta con ese número (por ejemplo v2.0.0). Lanzarlo a mano desde la pestaña Actions compila y prueba, pero no
+# publica nada.
 on:
   push:
     branches: [main, master]
@@ -32,11 +33,23 @@ jobs:
       - name: Descargar el código
         uses: actions/checkout@v7
 
-      # La versión exacta la fija global.json (.NET 10).
+      # Instala solo el SDK que dice global.json, en una carpeta aparte donde no hay ningún otro .NET. El compilador deja
+      # apuntada dentro de cada .exe la versión de .NET con la que ha funcionado, y usa siempre el .NET 10 más nuevo que
+      # encuentra. Con setup-dotnet, junto a los .NET que ya trae la máquina de GitHub, un parche nuevo de .NET cambiaría
+      # el .exe aunque el código fuera el mismo, y el del PR y el de la etiqueta podrían salir distintos. Así, el .exe
+      # solo depende de global.json. Cuando salga un parche nuevo de .NET 10, se cambia el número allí y nada más.
       - name: Preparar .NET 10
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
+        run: |
+          $carpeta = Join-Path $env:RUNNER_TEMP 'dotnet'
+          $instalador = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          $globalJson = (Resolve-Path global.json).Path
+          # El instalador oficial de .NET, el mismo que lleva dentro setup-dotnet.
+          Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $instalador -MaximumRetryCount 3 -RetryIntervalSec 10
+          & $instalador -JsonFile $globalJson -InstallDir $carpeta -NoPath
+          if ($LASTEXITCODE) { throw 'No se ha podido instalar el SDK de .NET que dice global.json' }
+          # Los pasos siguientes usan este .NET y no el de C:\Program Files\dotnet.
+          Add-Content -Path $env:GITHUB_PATH -Value $carpeta
+          Add-Content -Path $env:GITHUB_ENV -Value "DOTNET_ROOT=$carpeta"
 
       - name: Compilar los cuatro proyectos
         run: dotnet build MiOptimizadorWin11.slnx -c Release
@@ -50,7 +63,7 @@ jobs:
         run: |
           $informe = [xml](Get-Content TestResults/pruebas.trx -Raw)
           $total = [int]$informe.TestRun.ResultSummary.Counters.total
-          $minimo = 301 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
+          $minimo = 331 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
           if ($total -lt $minimo) { throw "Se han pasado $total pruebas y deberían ser al menos $minimo" }
           Write-Host "Pruebas pasadas: $total"
 
@@ -70,6 +83,68 @@ jobs:
             ForEach-Object { (Get-Item $_).VersionInfo.ProductVersion.Split('+')[0] })
           if ($versiones[0] -ne $versiones[1]) { throw "La ventana dice ser $($versiones[0]) y la consola $($versiones[1])" }
           Write-Host "Versión de los dos programas: $($versiones[0])"
+
+      # La versión ya no lleva el commit detrás del signo + (lo quita Directory.Build.props): si lo llevara, cada commit
+      # daría un .exe distinto. Los app.manifest no se actualizan solos: hay que cambiarlos a mano con cada versión.
+      # También mira que se ha compilado con el SDK de global.json y con el único .NET que trae (Preparar .NET 10).
+      - name: Comprobar la versión de los dos .exe y de los dos app.manifest
+        run: |
+          $nodos = @(([xml](Get-Content Directory.Build.props -Raw)).SelectNodes('/Project/PropertyGroup/Version'))
+          if ($nodos.Count -ne 1) { throw "En Directory.Build.props debería haber un solo <Version> y hay $($nodos.Count)" }
+          $version = $nodos[0].InnerText.Trim()
+          foreach ($exe in 'publicado/ventana/MiOptimizadorWin11.exe', 'publicado/cli/MiOptimizadorWin11-CLI.exe') {
+            $suya = (Get-Item $exe).VersionInfo.ProductVersion
+            if ("$suya".Contains('+')) {
+              throw "$exe dice ser $suya, con el commit detrás del signo +. Así cada commit da un .exe distinto: revisa IncludeSourceRevisionInInformationalVersion en Directory.Build.props."
+            }
+            if ($suya -ne $version) { throw "$exe dice ser $suya, pero <Version> en Directory.Build.props es $version" }
+          }
+          foreach ($manifiesto in 'src/MiOptimizador.App/app.manifest', 'src/MiOptimizador.Cli/app.manifest') {
+            $dice = ([xml](Get-Content $manifiesto -Raw)).assembly.assemblyIdentity.version
+            if ($dice -ne "$version.0") {
+              throw "$manifiesto dice version=`"$dice`" en assemblyIdentity y debería decir version=`"$version.0`". Cámbialo a mano: no se actualiza solo."
+            }
+          }
+          Write-Host "Versión $version en los dos .exe, sin commit detrás, y $version.0 en los dos app.manifest"
+          # La versión de .NET con la que funciona el compilador queda apuntada dentro de los .exe: tiene que ser la del SDK.
+          $sdk = (Get-Content global.json -Raw | ConvertFrom-Json).sdk.version
+          $usado = dotnet --version
+          if ($usado -ne $sdk) { throw "Se ha compilado con el SDK $usado, pero global.json dice $sdk" }
+          $netcore = @(dotnet --list-runtimes | Where-Object { $_ -like 'Microsoft.NETCore.App *' })
+          if ($netcore.Count -ne 1) {
+            throw "Junto al SDK $sdk debería haber un solo .NET y hay $($netcore.Count): $($netcore -join '; '). Con otro más nuevo al lado, cada parche de .NET cambiaría el .exe."
+          }
+          Write-Host "SDK de .NET usado: $usado, que funciona con $($netcore[0])"
+
+      # El .exe que se prueba en la máquina virtual sale de la compilación del PR, y el que se publica, de la etiqueta
+      # (otro commit con los mismos archivos). Solo son idénticos si el mismo código da siempre el mismo .exe: se borra
+      # todo lo compilado de src, se vuelve a publicar igual en otra carpeta y se comparan las huellas SHA-256.
+      - name: Comprobar que la compilación es reproducible
+        id: reproducible
+        run: |
+          # Primero se cierran los procesos que .NET deja abiertos al compilar, para que no retengan ningún archivo.
+          dotnet build-server shutdown
+          foreach ($proyecto in 'MiOptimizador.Nucleo', 'MiOptimizador.App', 'MiOptimizador.Cli') {
+            foreach ($carpeta in "src/$proyecto/bin", "src/$proyecto/obj") {
+              if (Test-Path $carpeta) { Remove-Item $carpeta -Recurse -Force }
+            }
+          }
+          dotnet publish src/MiOptimizador.App/MiOptimizador.App.csproj -c Release -o publicado-otra-vez/ventana
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido compilar la ventana por segunda vez' }
+          dotnet publish src/MiOptimizador.Cli/MiOptimizador.Cli.csproj -c Release -o publicado-otra-vez/cli
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido compilar la consola por segunda vez' }
+          $distintos = @()
+          foreach ($exe in 'ventana/MiOptimizadorWin11.exe', 'cli/MiOptimizadorWin11-CLI.exe') {
+            $primera = (Get-FileHash "publicado/$exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+            $segunda = (Get-FileHash "publicado-otra-vez/$exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+            Write-Host "SHA-256 de $exe en la primera compilación: $primera"
+            Write-Host "SHA-256 de $exe en la segunda compilación: $segunda"
+            if ($primera -ne $segunda) { $distintos += $exe }
+          }
+          if ($distintos.Count) {
+            throw "La compilación no es reproducible: al compilar otra vez el mismo código salen otros bytes en $($distintos -join ' y '). Así, el .exe probado en la máquina virtual no sería idéntico al publicado."
+          }
+          Write-Host 'Compilación reproducible: al compilar otra vez desde cero, los dos .exe salen idénticos, byte a byte.'
 
       - name: Probar la consola sola, en una carpeta vacía
         run: |
@@ -116,6 +191,19 @@ jobs:
         with:
           name: informe-pruebas
           path: TestResults
+          if-no-files-found: ignore
+
+      # Solo si falla «Comprobar que la compilación es reproducible»: guarda los .exe de las dos compilaciones para poder
+      # compararlos byte a byte sin ejecutarlos.
+      - name: Guardar los .exe de las dos compilaciones si no coinciden
+        if: failure() && steps.reproducible.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: exe-no-reproducibles
+          path: |
+            publicado/
+            publicado-otra-vez/
+          retention-days: 7
           if-no-files-found: ignore
 
   probar-ventana:

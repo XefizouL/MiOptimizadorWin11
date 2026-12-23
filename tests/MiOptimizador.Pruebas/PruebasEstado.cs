@@ -1,4 +1,3 @@
-using System.Text;
 using Microsoft.Win32;
 using MiOptimizadorWin11.Modulos;
 using MiOptimizadorWin11.Nucleo;
@@ -6,14 +5,30 @@ using MiOptimizadorWin11.Nucleo;
 namespace MiOptimizadorWin11.Pruebas;
 
 /// <summary>
-/// Cómo está cada ajuste (lo que enseñan la ventana y --estado), la medida de antes y después, y la carpeta temporal de
-/// la persona en las apps de inicio.
+/// Cómo está cada ajuste (lo que enseñan la ventana y --estado, que tienen que decir lo mismo), la medida de antes y
+/// después, y la carpeta temporal de la persona en las apps de inicio.
 /// </summary>
 public sealed class PruebasEstado : PruebaSimulada
 {
     private const string Ruta = @"Software\MiOptimizadorWin11\Pruebas";
     private const string Clave = @"HKCU\" + Ruta;
     private const string ClaveMmcss = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+    private const string ClaveCopilot = @"HKLM\Software\Policies\Microsoft\Windows\WindowsCopilot";
+
+    /// <summary>
+    /// Cómo tiene que salir cada estado en --estado: el nombre de la insignia de la página «Ajustes» de la ventana, en
+    /// minúsculas y entre corchetes.
+    /// </summary>
+    private static readonly Dictionary<EstadoAjuste, string> MarcasDeLaVentana = new()
+    {
+        [EstadoAjuste.YaAplicado] = "[ya aplicado]",
+        [EstadoAjuste.Pendiente] = "[pendiente]",
+        [EstadoAjuste.AMedias] = "[a medias]",
+        [EstadoAjuste.ProtegidoPorWindows] = "[protegido por Windows]",
+        [EstadoAjuste.NoSeOfrece] = "[no se ofrece aquí]",
+        [EstadoAjuste.NoDisponibleAqui] = "[no disponible aquí]",
+        [EstadoAjuste.NoSeSabe] = "[no se ha podido leer]",
+    };
 
     [Fact]
     public void Cada_ajuste_dice_si_esta_puesto_pendiente_o_a_medias()
@@ -117,7 +132,7 @@ public sealed class PruebasEstado : PruebaSimulada
         Assert.Equal("no se puede saber si conviene, así que no se toca (no contesta)", estados[4].Motivo);
         Assert.All(estados, estado => Assert.Equal(0, estado.Puestos));
 
-        // Sin mirar si conviene, como hace --estado, sale como cualquier otro.
+        // Sin mirar si conviene (conBloqueos: false), sale como cualquier otro.
         Assert.Equal(EstadoAjuste.Pendiente,
             EstadoAjustes.Calcular(DeMesa(), [noConviene], respaldo: null, conBloqueos: false)[0].Estado);
     }
@@ -142,47 +157,114 @@ public sealed class PruebasEstado : PruebaSimulada
     }
 
     [Fact]
-    public void Estado_ensena_lo_de_siempre_y_ademas_Multimedia()
+    public void Estado_ensena_lo_mismo_que_la_ventana_y_ademas_Multimedia()
     {
         Windows.PonerValor(ClaveMmcss, "SystemResponsiveness", 20);
         Windows.PonerValor(ClaveMmcss, "NetworkThrottlingIndex", unchecked((int)0xFFFFFFFF));
-        Equipo equipo = DeMesa();
-        string nl = Environment.NewLine;
+        Windows.PonerValor(ClaveCopilot, "TurnOffWindowsCopilot", 1); // Uno de sus tres cambios: queda a medias.
+        Windows.PonerServicio("UCPD", new EstadoServicio(Inicio: 1, Retrasado: false, EnMarcha: true)); // Protege los Widgets.
+        Equipo equipo = Portatil(); // Reposo moderno, 8 GB y sin Recall: hay ajustes que no se ofrecen.
+        var pantalla = new PantallaApuntada();
 
-        string texto = LoQueSaleEnPantalla(() => EstadoAjustes.Mostrar(equipo));
+        using (Consola.Usar(pantalla)) EstadoAjustes.Mostrar(equipo);
 
-        // Lo de la versión 1.1.0, letra por letra...
-        var esperado = new StringBuilder();
+        // Cada ajuste con el estado que le da la página «Ajustes» de la ventana, y sus cambios como en la versión 1.1.0...
+        Dictionary<string, EstadoDeAjuste> ventana = EstadoAjustes.Calcular(equipo).ToDictionary(estado => estado.Ajuste.Titulo);
+        List<string> esperado = ["Titulo|CÓMO ESTÁ CADA AJUSTE (solo lectura)"];
         int modulo = 0;
         foreach (Ajuste ajuste in Catalogo.Ajustes(equipo))
         {
             if (ajuste.Modulo != modulo)
             {
                 modulo = ajuste.Modulo;
-                esperado.Append(nl).Append("  ").Append(Catalogo.NombreDelModulo(modulo)).Append(nl);
+                esperado.Add("Seccion|" + Catalogo.NombreDelModulo(modulo));
             }
-            esperado.Append(ComoEnLaVersion1(ajuste));
+            esperado.AddRange(ComoLaVentana(ventana[ajuste.Titulo]));
         }
-        esperado.Append(nl).Append("  SOLUCIÓN DE PARPADEOS (MPO)").Append(nl).Append(ComoEnLaVersion1(Modulo5Juegos.OpcionesMpo()[0]));
-        // ...después, lo nuevo de Multimedia...
+        esperado.Add("Seccion|SOLUCIÓN DE PARPADEOS (MPO)");
+        esperado.AddRange(ComoLaVentana(ventana[Modulo5Juegos.OpcionesMpo()[0].Titulo]));
+        // ...después, Multimedia con sus dos números tal cual...
         IReadOnlyList<Ajuste> opciones = Multimedia.Opciones();
-        esperado.Append(nl).Append("  MULTIMEDIA (MMCSS)").Append(nl)
-            .Append(ComoEnLaVersion1(opciones[0]))
-            .Append(ComoEnLaVersion1(opciones[2]))
-            .Append("    Valores exactos de ahora:").Append(nl)
-            .Append("      SystemResponsiveness: ").Append(Multimedia.Describir(20u)).Append(nl)
-            .Append("      NetworkThrottlingIndex: ").Append(Multimedia.Describir(0xFFFFFFFFu)).Append(nl);
+        esperado.Add("Seccion|MULTIMEDIA (MMCSS)");
+        esperado.AddRange(ComoLaVentana(ventana[opciones[0].Titulo]));
+        esperado.AddRange(ComoLaVentana(ventana[opciones[2].Titulo]));
+        esperado.Add("Linea||    Valores exactos de ahora:");
+        esperado.Add("Linea|DarkGray|      SystemResponsiveness: " + Multimedia.Describir(20u));
+        esperado.Add("Linea|DarkGray|      NetworkThrottlingIndex: " + Multimedia.Describir(0xFFFFFFFFu));
         // ...y al final el respaldo, como siempre.
-        esperado.Append(nl).Append("  RESPALDO").Append(nl)
-            .Append("    No hay respaldo guardado, así que no hay nada que revertir.").Append(nl);
+        esperado.Add("Seccion|RESPALDO");
+        esperado.Add("Linea||    No hay respaldo guardado, así que no hay nada que revertir.");
 
-        Assert.EndsWith(esperado.ToString(), texto);
-        Assert.Matches(@"^\r?\n═+\r?\n  CÓMO ESTÁ CADA AJUSTE \(solo lectura\)\r?\n═+\r?\n$", texto[..^esperado.Length]);
-        Assert.Contains("    [puesto] " + opciones[0].Titulo + nl, texto);
-        Assert.Contains("    [sin poner] " + opciones[2].Titulo + nl, texto);
-        Assert.Contains("NetworkThrottlingIndex: 4294967295 (0xFFFFFFFF)", texto);
+        Assert.Equal(esperado, pantalla.Llamadas);
+        Assert.Contains("Linea|Green|    [ya aplicado] " + opciones[0].Titulo, pantalla.Llamadas);
+        Assert.Contains("Linea||    [pendiente] " + opciones[2].Titulo, pantalla.Llamadas);
+        Assert.Contains("Linea||    [a medias] Desactivar el Copilot integrado en Windows", pantalla.Llamadas);
+        Assert.Contains("Linea||    [protegido por Windows] Desactivar los Widgets", pantalla.Llamadas);
+        Assert.Contains("Linea||    [no se ofrece aquí] Desactivar Recall", pantalla.Llamadas);
+        Assert.Contains("Parrafo|6|DarkGray|Motivo: no está activado en este equipo", pantalla.Llamadas);
+        Assert.Contains("Linea|DarkGray|      NetworkThrottlingIndex: 4294967295 (0xFFFFFFFF)", pantalla.Llamadas);
         Assert.Empty(Windows.Sucesos);
         Assert.False(Respaldo.Existe);
+    }
+
+    [Fact]
+    public void Estado_dice_que_Windows_protege_los_Widgets_como_la_ventana_y_por_que()
+    {
+        const string widgets = "Desactivar los Widgets";
+        Windows.PonerServicio("UCPD", new EstadoServicio(Inicio: 1, Retrasado: false, EnMarcha: true));
+        Equipo equipo = DeMesa();
+        var pantalla = new PantallaApuntada();
+
+        using (Consola.Usar(pantalla)) EstadoAjustes.Mostrar(equipo);
+
+        EstadoDeAjuste ventana = Assert.Single(EstadoAjustes.Calcular(equipo), estado => estado.Ajuste.Titulo == widgets);
+        Assert.Equal(EstadoAjuste.ProtegidoPorWindows, ventana.Estado);
+        Assert.Contains("UCPD", ventana.Motivo, StringComparison.Ordinal);
+        int linea = pantalla.Llamadas.IndexOf("Linea||    [protegido por Windows] " + widgets);
+        Assert.True(linea >= 0, "--estado no dice que Windows protege los Widgets.");
+        // Debajo, el mismo motivo que en la ventana (qué hacer) y, después, su cambio como siempre.
+        Assert.Equal(
+            [
+                "Parrafo|6|DarkGray|Motivo: " + ventana.Motivo,
+                $"Linea|DarkGray|      {Dsh} → AllowNewsAndInterests: no existe o no está disponible en este equipo",
+            ],
+            pantalla.Llamadas.Skip(linea + 1).Take(2));
+        // Antes --estado lo daba así, mientras la ventana decía «Protegido por Windows».
+        Assert.DoesNotContain("Linea||    [no disponible aquí] " + widgets, pantalla.Llamadas);
+        Assert.Empty(Windows.Sucesos);
+    }
+
+    [Fact]
+    public void Estado_mira_el_respaldo_como_la_ventana()
+    {
+        // Windows no deja cambiar uno de sus tres cambios; los otros dos sí se ponen.
+        Windows.Protegidos.Add($"{Buscador}|IsDynamicSearchBoxEnabled");
+        Ajuste busqueda = Assert.Single(Catalogo.Ajustes(DeMesa()),
+            ajuste => ajuste.Titulo == "Quitar la búsqueda web de Bing en Inicio");
+        ContestarSiATodo();
+        Assert.Equal(Resultado.ConAvisos, Motor.Ejecutar("Prueba", [busqueda], [], DeMesa()));
+        var pantalla = new PantallaApuntada();
+
+        using (Consola.Usar(pantalla)) EstadoAjustes.Mostrar(DeMesa());
+
+        // Sin mirar el respaldo saldría «[a medias]».
+        EstadoDeAjuste ventana = Assert.Single(EstadoAjustes.Calcular(DeMesa()), estado => estado.Ajuste.Titulo == busqueda.Titulo);
+        Assert.Equal((EstadoAjuste.ProtegidoPorWindows, "Windows no dejó cambiarlo la última vez"), (ventana.Estado, ventana.Motivo));
+        int linea = pantalla.Llamadas.IndexOf("Linea||    [protegido por Windows] " + busqueda.Titulo);
+        Assert.True(linea >= 0, "--estado no dice que Windows no dejó cambiarlo.");
+        Assert.Equal("Parrafo|6|DarkGray|Motivo: Windows no dejó cambiarlo la última vez", pantalla.Llamadas[linea + 1]);
+        Assert.Contains($"Linea||    3 ajustes guardados en {Rutas.ArchivoRespaldo}", pantalla.Llamadas);
+    }
+
+    [Fact]
+    public void Cada_estado_se_llama_igual_en_la_consola_que_en_la_ventana()
+    {
+        // Las insignias de la página «Ajustes», en el orden del enum.
+        Assert.Equal(
+            ["Ya aplicado", "Pendiente", "A medias", "Protegido por Windows", "No se ofrece aquí", "No disponible aquí",
+                "No se ha podido leer"],
+            Enum.GetValues<EstadoAjuste>().Select(EstadoAjustes.Nombre));
+        Assert.All(Enum.GetValues<EstadoAjuste>(), estado => Assert.Equal(MarcasDeLaVentana[estado], EstadoAjustes.Marca(estado)));
     }
 
     [Fact]
@@ -291,10 +373,23 @@ public sealed class PruebasEstado : PruebaSimulada
     private static ProcesoInfo Proceso(uint pid, string nombre, string ruta, long bytes, bool ventana) =>
         new() { Pid = pid, PidPadre = 1, Nombre = nombre, Ruta = ruta, Bytes = bytes, TieneVentana = ventana };
 
-    /// <summary>Lo que escribía --estado en la versión 1.1.0 para un ajuste, copiado tal cual, para comparar.</summary>
-    private static string ComoEnLaVersion1(Ajuste ajuste)
+    /// <summary>
+    /// Lo que tiene que escribir --estado de un ajuste: el estado que le da la ventana, con su nombre; el motivo, si está
+    /// protegido o no se ofrece; y sus cambios, letra por letra como en la versión 1.1.0.
+    /// </summary>
+    private static List<string> ComoLaVentana(EstadoDeAjuste estado)
     {
-        int existentes = 0, puestos = 0;
+        string color = estado.Estado == EstadoAjuste.YaAplicado ? "Green" : "";
+        List<string> lineas = [$"Linea|{color}|    {MarcasDeLaVentana[estado.Estado]} {estado.Ajuste.Titulo}"];
+        if (estado.Estado is EstadoAjuste.ProtegidoPorWindows or EstadoAjuste.NoSeOfrece)
+            lineas.Add("Parrafo|6|DarkGray|Motivo: " + estado.Motivo);
+        lineas.AddRange(DetalleComoEnLaVersion1(estado.Ajuste).Select(linea => "Linea|DarkGray|" + linea));
+        return lineas;
+    }
+
+    /// <summary>Las líneas de los cambios de un ajuste que escribía --estado en la versión 1.1.0, copiadas tal cual.</summary>
+    private static List<string> DetalleComoEnLaVersion1(Ajuste ajuste)
+    {
         var detalle = new List<string>();
         foreach (Cambio cambio in ajuste.Cambios)
         {
@@ -303,27 +398,18 @@ public sealed class PruebasEstado : PruebaSimulada
                 EntradaRespaldo actual = cambio.Capturar();
                 if (!cambio.ExisteAqui(actual))
                 {
-                    detalle.Add($"{cambio.Ubicacion}: no existe o no está disponible en este equipo");
+                    detalle.Add($"      {cambio.Ubicacion}: no existe o no está disponible en este equipo");
                     continue;
                 }
-                existentes++;
-                if (cambio.YaAplicado(actual)) puestos++;
-                detalle.Add($"{cambio.Ubicacion}: {cambio.Describir(actual)}");
+                _ = cambio.YaAplicado(actual); // También lo miraba: si falla, la línea dice que no se puede leer.
+                detalle.Add($"      {cambio.Ubicacion}: {cambio.Describir(actual)}");
             }
             catch (Exception e)
             {
-                detalle.Add($"{cambio.Ubicacion}: no se puede leer ({e.Message})");
+                detalle.Add($"      {cambio.Ubicacion}: no se puede leer ({e.Message})");
             }
         }
-
-        string marca = existentes == 0 ? "[no disponible aquí]"
-            : puestos == existentes ? "[puesto]"
-            : puestos == 0 ? "[sin poner]"
-            : "[a medias]";
-        var texto = new StringBuilder();
-        texto.Append(Consola.QuitarCaracteresDeControl($"    {marca} {ajuste.Titulo}")).Append(Environment.NewLine);
-        foreach (string linea in detalle) texto.Append(Consola.QuitarCaracteresDeControl("      " + linea)).Append(Environment.NewLine);
-        return texto.ToString();
+        return detalle;
     }
 
     /// <summary>Lo que el programa escribe en la consola mientras hace eso.</summary>
@@ -357,5 +443,48 @@ public sealed class PruebasEstado : PruebaSimulada
         : CambioRegistro(true, ruta, nombre, RegistryValueKind.DWord, 1)
     {
         public override EntradaRespaldo Capturar() => throw new UnauthorizedAccessException("Acceso denegado.");
+    }
+
+    /// <summary>
+    /// Apunta en orden todo lo que se le pide enseñar, con su sangría y su color, para comparar letra por letra lo que
+    /// sale en la consola. --estado no pregunta nada: si preguntara, sería que no y la prueba lo vería en la lista.
+    /// </summary>
+    private sealed class PantallaApuntada : IPantalla
+    {
+        public List<string> Llamadas { get; } = [];
+
+        public void Titulo(string texto) => Llamadas.Add("Titulo|" + texto);
+
+        public void Seccion(string texto) => Llamadas.Add("Seccion|" + texto);
+
+        public void Linea(string texto, ConsoleColor? color) => Llamadas.Add($"Linea|{color}|{texto}");
+
+        public void Parrafo(string texto, int sangria, ConsoleColor? color) => Llamadas.Add($"Parrafo|{sangria}|{color}|{texto}");
+
+        public void Escribir(string texto, ConsoleColor? color) => Llamadas.Add($"Escribir|{color}|{texto}");
+
+        public void Campo(string nombre, string valor, ConsoleColor? color) => Llamadas.Add($"Campo|{nombre}|{valor}");
+
+        public void Opcion(string tecla, string texto) => Llamadas.Add($"Opcion|{tecla}|{texto}");
+
+        public void Bien(string texto) => Llamadas.Add("Bien|" + texto);
+
+        public void Aviso(string texto) => Llamadas.Add("Aviso|" + texto);
+
+        public void Error(string texto) => Llamadas.Add("Error|" + texto);
+
+        public string? LeerOpcion(string mensaje)
+        {
+            Llamadas.Add("LeerOpcion|" + mensaje);
+            return null;
+        }
+
+        public bool Confirmar(string pregunta, bool sinNadie)
+        {
+            Llamadas.Add($"Confirmar|{pregunta}|N");
+            return false;
+        }
+
+        public void Pausa() => Llamadas.Add("Pausa");
     }
 }

@@ -5,7 +5,8 @@ namespace MiOptimizadorWin11.Pruebas;
 
 /// <summary>
 /// Los textos que ve la persona: cada ajuste dice qué ganas, qué pierdes y dónde lo explica Microsoft, ninguno nombra
-/// juegos concretos, y la explicación de VBS sale igual que antes aunque ahora la ventana pueda leerla por apartados.
+/// juegos concretos, la explicación de VBS sale igual que antes aunque ahora la ventana pueda leerla por apartados, y las
+/// apps que se van a quitar salen con el nombre que conoce la persona.
 /// </summary>
 public sealed class PruebasTextos : PruebaSimulada
 {
@@ -134,6 +135,38 @@ public sealed class PruebasTextos : PruebaSimulada
 
         Windows.PonerValor(Dsh, "AllowNewsAndInterests", 0); // Ya estaban apagados: no hay nada que proteger.
         Assert.Null(widgets.Proteccion(widgets.Capturar()));
+    }
+
+    [Fact]
+    public void Quitar_apps_dice_el_nombre_que_conoces_y_entre_parentesis_el_de_Windows()
+    {
+        static AppInstalada App(string nombre, bool paraCuentasNuevas = false) =>
+            new(nombre, nombre + "_1.0.0.0_x64__8wekyb3d8bbwe", paraCuentasNuevas, Protegida: false);
+
+        // Como las puede dar Windows: desordenadas, con la copia para las cuentas nuevas y con otras mayúsculas.
+        List<string> detalle = Modulo2Bloatware.Detalle(
+        [
+            App("Microsoft.WindowsFeedbackHub"),
+            App("Microsoft.BingNews"),
+            App("microsoft.bingnews", paraCuentasNuevas: true),
+            App("Microsoft.AppQueNoEstaEnLaLista"),
+        ]);
+
+        // En el orden de la pregunta y una sola vez cada una. Si saliera alguna que no está en la lista, se enseña también,
+        // con el nombre que le da Windows: nunca se quita nada sin enseñarlo antes.
+        Assert.Equal(
+            ["Noticias (Microsoft.BingNews)", "Centro de opiniones (Microsoft.WindowsFeedbackHub)", "Microsoft.AppQueNoEstaEnLaLista"],
+            detalle);
+
+        // Los nombres conocidos son los mismos de la pregunta: salen de la misma lista.
+        Accion quitar = Modulo2Bloatware.Limpiezas()[0];
+        Assert.Equal("Quitar apps sobrantes", quitar.Titulo);
+        Assert.All(Modulo2Bloatware.AppsOpcionales.Where(app => app.Paquete != "Microsoft.GetHelp"),
+            app => Assert.Contains(app.Nombre, quitar.Pregunta, StringComparison.Ordinal));
+
+        // Con el Windows simulado, que solo tiene Noticias.
+        Assert.Equal(["Noticias (Microsoft.BingNews)"], quitar.Preparar());
+        Assert.Empty(Modulo2Bloatware.Limpiezas()[1].Preparar()); // Obtener ayuda no está.
     }
 
     /// <summary>Un equipo de mesa y un portátil: algunos textos cambian según el equipo.</summary>

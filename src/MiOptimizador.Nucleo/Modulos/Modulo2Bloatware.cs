@@ -202,8 +202,27 @@ internal static class Modulo2Bloatware
             Titulo = titulo,
             Pregunta = pregunta,
             SinVueltaAtras = true,
-            Preparar = () => AppsWindows.Nombres(Elegidas()),
+            Preparar = () => Detalle(Elegidas()),
             Ejecutar = () => AppsWindows.Quitar(Elegidas()),
         };
+    }
+
+    /// <summary>
+    /// Las líneas de la vista previa, en la consola y en la ventana: cada app con el nombre que conoce la persona, el mismo
+    /// de la pregunta, y entre paréntesis su nombre interno; por ejemplo, «Noticias (Microsoft.BingNews)». Salen en el orden
+    /// de <see cref="AppsOpcionales"/> y una sola vez, aunque también esté la copia para las cuentas nuevas.
+    /// </summary>
+    internal static List<string> Detalle(IEnumerable<AppInstalada> apps)
+    {
+        List<string> nombres = AppsWindows.Nombres(apps);
+        List<string> lineas = AppsOpcionales
+            .Where(app => nombres.Contains(app.Paquete, StringComparer.OrdinalIgnoreCase))
+            .Select(app => $"{app.Nombre} ({app.Paquete})")
+            .ToList();
+        // Si Windows diera alguna que no está en la lista, sale también, con el nombre que le da Windows: nunca se quita
+        // nada que no se haya enseñado antes.
+        lineas.AddRange(nombres.Where(nombre =>
+            !Array.Exists(AppsOpcionales, app => app.Paquete.Equals(nombre, StringComparison.OrdinalIgnoreCase))));
+        return lineas;
     }
 }

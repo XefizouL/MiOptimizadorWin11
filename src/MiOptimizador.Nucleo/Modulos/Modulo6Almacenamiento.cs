@@ -67,23 +67,24 @@ internal static class Modulo6Almacenamiento
             Modulo = 6,
             Titulo = "Encender el Sensor de almacenamiento para los temporales",
             Grupo = SensorCompleto,
-            Explicacion = "Windows borrará los archivos temporales una vez al mes.",
-            Ganas = "Windows borrará los archivos temporales una vez al mes.",
+            Explicacion = "Windows borrará por su cuenta los archivos temporales, con la frecuencia que ya tengas elegida (cada " +
+                "día, cada semana, cada mes o cuando queda poco espacio en el disco) o, si no hay ninguna, una vez al mes. Si " +
+                "el Sensor ya estaba encendido, no se toca nada.",
+            Ganas = "Windows borrará por su cuenta los archivos temporales, con la frecuencia que ya tengas elegida o, si no " +
+                "hay ninguna, una vez al mes.",
             Pierdes = "Los temporales se borran sin preguntarte. En Windows Home, el Sensor podría dejar solo en Internet los " +
                 "archivos de OneDrive que no abras en 30 días (no los borra, pero sin conexión no se abrirían).",
             Fuente = "Página de ayuda de Microsoft «Manage drive space with Storage Sense».",
             Perfiles = Perfil.Ambos,
+            Bloqueo = _ => LoEncendioOtro()
+                ? "el Sensor ya está encendido, así que se respeta lo que tenga puesto, también cada cuánto se pone en marcha"
+                : null,
             Pregunta = equipo => equipo.EsHome && !ElSensorYaEstaEncendido()
                 ? "Tienes Windows Home, y ahí Microsoft no garantiza que el Sensor respete OneDrive: podría dejar solo en " +
                     "Internet los archivos que no abras en 30 días (no los borra, pero sin conexión no se abrirían). Si usas " +
                     "OneDrive, revísalo después en Configuración > Sistema > Almacenamiento > Sensor de almacenamiento."
                 : null,
-            Cambios =
-            [
-                Hacer.EnUsuario(Sensor, "01", 1),
-                Hacer.EnUsuario(Sensor, "04", 1),
-                Hacer.EnUsuario(Sensor, "2048", 30),
-            ],
+            Cambios = CambiosParaEncender(),
         },
         new Ajuste
         {
@@ -146,6 +147,44 @@ internal static class Modulo6Almacenamiento
     ];
 
     private static bool ElSensorYaEstaEncendido() => Plataforma.Registro.Leer(true, Sensor, "01")?.Dato is 1;
+
+    /// <summary>
+    /// Los cambios de «Encender el Sensor…», con los mismos identificadores que en la versión 1.0.0: el respaldo los
+    /// reconoce igual. La frecuencia (2048) solo se pone si no hay ninguna elegida.
+    /// </summary>
+    private static List<Cambio> CambiosParaEncender() =>
+    [
+        Hacer.EnUsuario(Sensor, "01", 1), // encendido
+        Hacer.EnUsuario(Sensor, "04", 1), // temporales
+        new CambioRegistroSiFalta(true, Sensor, "2048", 30), // cada cuánto: una vez al mes, si no había nada elegido
+    ];
+
+    /// <summary>
+    /// true si el Sensor de esta cuenta está encendido y no consta que lo encendiera este programa: lo hizo la persona,
+    /// Windows u otro programa, y se respeta tal cual. Si el respaldo guarda cómo estaba alguno de los cambios de «Encender
+    /// el Sensor…» (también con las versiones 1.x), lo puso este programa y el ajuste se sigue viendo como ya aplicado.
+    /// </summary>
+    private static bool LoEncendioOtro() => ElSensorYaEstaEncendido() && !LoGuardaElRespaldo(CambiosParaEncender());
+
+    /// <summary>
+    /// true si el respaldo guarda, de esta misma cuenta, cómo estaba alguno de esos cambios, y no consta que Windows
+    /// impidiera hacerlo. Sin respaldo, o con uno que no se puede usar, false: no consta que los hiciera este programa.
+    /// </summary>
+    private static bool LoGuardaElRespaldo(List<Cambio> cambios)
+    {
+        if (CarpetaDatos.Problema is not null || !Respaldo.Existe) return false;
+        try
+        {
+            IReadOnlyList<EntradaRespaldo> entradas = Respaldo.AbrirOCrear().Entradas;
+            return cambios.Exists(cambio => entradas.Any(entrada => entrada.Aplicado != false
+                && entrada.UsuarioSid == Sesion.Actual.Sid
+                && entrada.Id.Equals(cambio.Id, StringComparison.OrdinalIgnoreCase)));
+        }
+        catch (RespaldoInutilizableException)
+        {
+            return false; // Al aplicar se explicará qué le pasa al respaldo. Mientras, el Sensor se respeta como esté.
+        }
+    }
 
     private static List<string> ContarTemporales() =>
         Limpieza.Carpetas().SelectMany(carpeta => Limpieza.Contar(carpeta)).ToList();

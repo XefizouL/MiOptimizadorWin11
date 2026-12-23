@@ -6,7 +6,8 @@ namespace MiOptimizadorWin11.Pruebas;
 
 /// <summary>
 /// El limpiador de memoria, con unas listas de mentira: estas pruebas nunca vacían la memoria del equipo donde se pasan.
-/// Solo una, en GitHub, lee la memoria de verdad, y leer no cambia nada.
+/// Solo una, en GitHub, lee la memoria de verdad, y leer no cambia nada. La que la vacía de verdad, y solo con la orden
+/// suave, está en PruebasEnMaquinaReal.cs.
 /// </summary>
 public sealed class PruebasMemoria : PruebaSimulada, IDisposable
 {

@@ -6,17 +6,19 @@ namespace MiOptimizadorWin11.Ventana.Modelos;
 /// <summary>Textos e insignias que comparten las tarjetas de la página de ajustes. Solo arma textos: no lee nada.</summary>
 internal static class AjustesTextos
 {
-    /// <summary>El texto de la insignia de un estado y la clave de su estilo en Recursos/Estilos.xaml.</summary>
-    public static (string Texto, string Clave) Insignia(EstadoAjuste estado) => estado switch
+    /// <summary>
+    /// El texto de la insignia de un estado y la clave de su estilo en Recursos/Estilos.xaml. El texto sale del motor
+    /// (EstadoAjustes.Nombre), el mismo que usa --estado: así la ventana y la consola llaman igual a cada estado.
+    /// </summary>
+    public static (string Texto, string Clave) Insignia(EstadoAjuste estado) => (EstadoAjustes.Nombre(estado), estado switch
     {
-        EstadoAjuste.YaAplicado => ("Ya aplicado", "InsigniaYaAplicado"),
-        EstadoAjuste.Pendiente => ("Pendiente", "InsigniaPendiente"),
-        EstadoAjuste.AMedias => ("A medias", "InsigniaAMedias"),
-        EstadoAjuste.ProtegidoPorWindows => ("Protegido por Windows", "InsigniaProtegido"),
-        EstadoAjuste.NoSeOfrece => ("No se ofrece aquí", "InsigniaNoDisponible"),
-        EstadoAjuste.NoDisponibleAqui => ("No disponible aquí", "InsigniaNoDisponible"),
-        _ => ("No se ha podido leer", "InsigniaBase"),
-    };
+        EstadoAjuste.YaAplicado => "InsigniaYaAplicado",
+        EstadoAjuste.Pendiente => "InsigniaPendiente",
+        EstadoAjuste.AMedias => "InsigniaAMedias",
+        EstadoAjuste.ProtegidoPorWindows => "InsigniaProtegido",
+        EstadoAjuste.NoSeOfrece or EstadoAjuste.NoDisponibleAqui => "InsigniaNoDisponible",
+        _ => "InsigniaBase",
+    });
 
     /// <summary>Solo lo que falta por poner (entero o en parte) se puede incluir en lo que se va a aplicar.</summary>
     public static bool SePuedeIncluir(EstadoAjuste estado) => estado is EstadoAjuste.Pendiente or EstadoAjuste.AMedias;
