@@ -34,9 +34,13 @@ internal static class Modulo1Diagnostico
         List<GrupoApp> apps = Procesos.Agrupar();
         MostrarApps(apps, 8, conDetalle: false);
         MostrarWebView2(apps, 5);
+        AnotarAnalisis(equipo);
+    }
+
+    /// <summary>Apunta en el registro de actividad cómo es el equipo. La ventana lo apunta igual que la consola.</summary>
+    public static void AnotarAnalisis(Equipo equipo) =>
         Bitacora.Escribir($"Análisis: {TextoWindows(equipo)}; {equipo.RamInstaladaGb:0.#} GB; " +
             $"batería: {equipo.TieneBateria}; S0: {equipo.ModernStandby}; disco: {equipo.Disco}; VBS: {equipo.EstadoVbs}");
-    }
 
     /// <summary>Opción M1 del menú.</summary>
     public static void Detalle()
@@ -49,7 +53,8 @@ internal static class Modulo1Diagnostico
         MostrarGuia();
     }
 
-    private static string TextoWindows(Equipo equipo)
+    /// <summary>Qué Windows es, en una línea: nombre, edición, versión y compilación.</summary>
+    internal static string TextoWindows(Equipo equipo)
     {
         string numero = $"compilación {equipo.Compilacion}.{equipo.Revision}";
         if (equipo.EsServidor) return $"Windows Server ({numero})";

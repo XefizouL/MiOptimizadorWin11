@@ -17,6 +17,12 @@ internal static class Opcionales
             Modulo = Numero,
             Titulo = "Desactivar SysMain (precarga de apps en la memoria)",
             Explicacion = "Windows deja de adivinar qué apps vas a abrir y de cargarlas antes de tiempo.",
+            Ganas = "No hay precargas ni picos de uso del disco al 100 %, algo que se nota en discos lentos o con poca RAM.",
+            Pierdes = "En un SSD rápido y en buen estado no suele acelerar nada, y tus apps habituales pueden tardar unas " +
+                "décimas más la primera vez (o varios segundos en un equipo muy justo). Además, mientras esté apagado Windows " +
+                "tampoco comprime la memoria, así que la RAM se llena antes.",
+            Fuente = "Servicio «SysMain» (antes Superfetch). Sale en la página de Microsoft «Optimizing Windows 10, Build " +
+                "2004, for a Virtual Desktop role».",
             Perfiles = Perfil.Ninguno,
             Reinicio = true,
             Pregunta = _ => "SysMain (antes Superfetch) carga en la RAM las apps que sueles abrir. " +
@@ -31,6 +37,11 @@ internal static class Opcionales
             Modulo = Numero,
             Titulo = "Desactivar Prefetch (EnablePrefetcher = 0)",
             Explicacion = "Le pide a Windows que no apunte qué archivos usa cada app al abrirse.",
+            Ganas = "Muy poco: algunas escrituras menos en el disco. Además, hay quien ha comprobado que las versiones nuevas " +
+                "de Windows siguen tomando notas mientras SysMain esté en marcha, así que por sí solo puede no hacer nada.",
+            Pierdes = "Las apps y el arranque pueden tardar más, sobre todo con un disco HDD.",
+            Fuente = "Valor «EnablePrefetcher» de la documentación antigua de Microsoft para Windows Embedded («Disable " +
+                "Prefetch»).",
             Perfiles = Perfil.Ninguno,
             Reinicio = true,
             Pregunta = _ => "Con esas notas, Windows abre las apps y arranca más rápido. " +

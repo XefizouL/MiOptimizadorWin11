@@ -38,6 +38,12 @@ internal abstract class Cambio
     /// <summary>false si este equipo no tiene ese servicio, tarea o función: entonces no se toca.</summary>
     public virtual bool ExisteAqui(EntradaRespaldo actual) => true;
 
+    /// <summary>
+    /// Por qué Windows no deja que otros programas cambien esto en este equipo, o null si lo deja (o no se sabe antes de
+    /// intentarlo). Solo lee: sirve para avisar antes, en vez de fallar al aplicar.
+    /// </summary>
+    public virtual string? Proteccion(EntradaRespaldo actual) => null;
+
     /// <summary>true si Windows ha eliminado después el servicio o la tarea: ya no hay nada que devolver a su sitio.</summary>
     public virtual bool DesaparecioDeWindows(EntradaRespaldo actual) => false;
 

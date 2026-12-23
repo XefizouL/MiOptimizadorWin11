@@ -12,6 +12,12 @@ internal static class Consola
     /// <summary>true en la línea de comandos: no hay nadie delante, así que no se espera ninguna tecla.</summary>
     public static bool Desatendida { get; set; }
 
+    /// <summary>
+    /// true en el programa con ventana. Los pocos textos que hablan de teclas del menú de la consola (por ejemplo,
+    /// «pulsa S») dicen entonces qué hay que hacer en la ventana.
+    /// </summary>
+    public static bool EnVentana { get; set; }
+
     /// <summary>Quién enseña y pregunta en este momento. Por defecto, la consola.</summary>
     public static IPantalla Pantalla
     {

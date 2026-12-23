@@ -14,6 +14,9 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Abrir antes las apps de inicio",
             Explicacion = "Quita la espera que Windows pone a las apps que arrancan con él. A cambio, el escritorio puede tardar algo más en responder.",
+            Ganas = "Quita la espera que Windows pone a las apps que arrancan con él.",
+            Pierdes = "El escritorio puede tardar algo más en responder.",
+            Fuente = "Sin página oficial de Microsoft para estos valores (clave «Serialize» del Explorador).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Cambios =
@@ -28,6 +31,10 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Dar prioridad al programa que estás usando",
             Explicacion = "Windows 11 ya viene ajustado casi igual de fábrica, así que no esperes notar diferencia.",
+            Ganas = "El programa que estás usando recibe algo más de tiempo de procesador que los de fondo.",
+            Pierdes = "Nada, pero tampoco esperes notar diferencia: Windows 11 ya viene ajustado casi igual de fábrica.",
+            Fuente = "Valor «Win32PrioritySeparation» de la documentación antigua de Microsoft (es el ajuste «Programas» de " +
+                "Opciones de rendimiento > Opciones avanzadas).",
             Perfiles = Perfil.Gaming,
             Cambios = [Hacer.EnEquipo(@"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 0x26)],
         },
@@ -36,6 +43,10 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Usar el plan de energía de más rendimiento",
             Explicacion = "El procesador se mantiene a más velocidad. Gasta más electricidad y calienta más.",
+            Ganas = "El procesador se mantiene a más velocidad.",
+            Pierdes = "Gasta más electricidad y calienta más.",
+            Fuente = "Planes de energía de Windows («Alto rendimiento» y «Máximo rendimiento»). Página de Microsoft: " +
+                "«Powercfg command-line options».",
             Perfiles = Perfil.Gaming,
             Bloqueo = e => UsaModosDeEnergia(e)
                 ? "tu portátil usa el reposo moderno (S0), pensado para el plan Equilibrado. En su lugar se usa el modo de " +
@@ -49,6 +60,9 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Modo de energía «Mejor rendimiento» con el portátil enchufado",
             Explicacion = "Es el mismo interruptor de Configuración > Sistema > Energía. Con la batería no cambia nada.",
+            Ganas = "Con el cargador puesto, el portátil irá a más velocidad.",
+            Pierdes = "Se calentará más y hará más ruido. Con la batería seguirá gastando lo mismo que ahora.",
+            Fuente = "Página de Microsoft «Customize the Windows performance power slider» (modo «Best Performance»).",
             Perfiles = Perfil.Gaming,
             Bloqueo = e => !UsaModosDeEnergia(e) ? "es solo para portátiles con reposo moderno (S0)"
                 : CambioPlanEnergia.AnulaElModoDeEnergia(Plataforma.Energia.PlanActivo())
@@ -63,6 +77,9 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Evitar que Windows frene programas para ahorrar energía",
             Explicacion = "Todos los programas pueden usar el procesador a plena velocidad, también los de segundo plano.",
+            Ganas = "Todos los programas pueden usar el procesador a plena velocidad, también los de segundo plano.",
+            Pierdes = "Gasta algo más de electricidad. Con batería, durará menos y se calentará más.",
+            Fuente = "Directiva «Turn off Power Throttling» (Policy CSP - ADMX_Power).",
             Perfiles = Perfil.Gaming,
             Reinicio = true,
             Pregunta = e => e.TieneBateria
@@ -75,6 +92,9 @@ internal static class Modulo4Energia
             Modulo = 4,
             Titulo = "Desactivar la compresión de memoria",
             Explicacion = "Windows deja de comprimir la memoria que no se usa. La RAM se llena antes.",
+            Ganas = "Sin compresión el procesador trabaja un poco menos.",
+            Pierdes = "La RAM se llena antes. No hay mediciones claras de que mejore los juegos.",
+            Fuente = "Página de Microsoft «Disable-MMAgent» (opción -MemoryCompression).",
             Perfiles = Perfil.Gaming,
             Reinicio = true,
             Bloqueo = e => CambioCompresionMemoria.SysMainEstaParado()

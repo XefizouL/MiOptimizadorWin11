@@ -51,6 +51,23 @@ public sealed class PruebasLimpieza : IDisposable
         Assert.True(File.Exists(antiguo));
     }
 
+    [Fact]
+    public void La_carpeta_net_de_arriba_no_se_toca()
+    {
+        // Ahí descomprimen sus piezas los programas .NET de un solo archivo, como la ventana de este mismo programa.
+        string pieza = Crear(@".net\programa\pieza.dll", dias: 10);
+        // Más adentro, una carpeta con ese nombre es una más.
+        string otra = Crear(@"otra\.net\antiguo.tmp", dias: 10);
+        foreach (string carpeta in new[] { ".net", @".net\programa", "otra", @"otra\.net" })
+            Directory.SetCreationTimeUtc(Path.Combine(_temporal, carpeta), DateTime.UtcNow.AddDays(-10));
+
+        ResumenLimpieza resumen = Limpieza.Recorrer(_temporal, borrar: true);
+
+        Assert.Equal(1, resumen.Archivos);
+        Assert.True(File.Exists(pieza));
+        Assert.False(File.Exists(otra));
+    }
+
     [SoloEnGitHub("crear enlaces pide permiso de administrador")]
     public void No_sigue_enlaces_a_otras_carpetas()
     {

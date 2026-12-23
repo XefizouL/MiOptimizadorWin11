@@ -35,6 +35,10 @@ internal static class LineaDeComandos
                 Resultado revision = Revision.Ejecutar(analizar());
                 Consola.Pausa();
                 return revision;
+            case "--seguridad":
+                // Solo mira. Termina con 0 aunque encuentre riesgos: se explican en pantalla, no son un fallo del programa.
+                Auditoria.Mostrar(Auditoria.Revisar());
+                return Resultado.Correcto;
             case "--ayuda" or "--help" or "-h" or "/?":
                 MostrarAyuda();
                 return Resultado.Correcto;
@@ -54,6 +58,7 @@ internal static class LineaDeComandos
         Consola.Titulo("CÓMO USARLO SIN MENÚ");
         Consola.Linea("  Sin opciones        Abre el menú normal");
         Consola.Linea("  --estado            Enseña el equipo y cómo está cada ajuste. No cambia nada");
+        Consola.Linea("  --seguridad         Revisa la seguridad del equipo y la explica. No cambia nada");
         Consola.Linea("  --simular           Enseña lo que haría el perfil Seguro. No cambia nada");
         Consola.Linea("  --aplicar-seguro    Aplica el perfil Seguro, salvo lo que en el menú pide confirmación");
         Consola.Linea("  --revisar           Enseña qué ajustes ya no están como los dejaste y ofrece volver a ponerlos");

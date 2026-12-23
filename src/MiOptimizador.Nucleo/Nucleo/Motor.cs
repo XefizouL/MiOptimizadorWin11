@@ -22,48 +22,55 @@ internal static class Motor
 
     private sealed record AccionLista(Accion Accion, List<string> Detalle);
 
-    public static Resultado Ejecutar(string nombre, IReadOnlyList<Ajuste> ajustes, IReadOnlyList<Accion> acciones, Equipo equipo)
+    /// <summary>
+    /// Lee cómo está el equipo y devuelve lo que haría la operación. No enseña nada, no pregunta nada y no cambia nada:
+    /// solo apunta en el registro de actividad que empieza. Lee Windows, así que se llama en el hilo del motor.
+    /// </summary>
+    public static Plan Preparar(string nombre, IReadOnlyList<Ajuste> ajustes, IReadOnlyList<Accion> acciones, Equipo equipo)
     {
-        Consola.Titulo(nombre + (Simulacion ? "  (SIMULACIÓN)" : ""));
         Bitacora.Escribir($"--- {nombre}{(Simulacion ? " (simulación)" : "")} ---");
-        Consola.Linea("  Leyendo cómo está ahora tu equipo. Puede tardar unos segundos...", ConsoleColor.DarkGray);
-
         var notas = new List<string>();
         List<AjusteListo> listos = PrepararAjustes(ajustes, equipo, notas);
         List<AccionLista> limpiezas = PrepararAcciones(acciones, notas);
+        return new Plan(
+            nombre,
+            equipo,
+            listos.Where(a => a.Pendientes.Count > 0).Select(a => new AjustePrevisto(
+                a.Ajuste,
+                a.Ajuste.Pregunta(equipo),
+                a.Pendientes.ConvertAll(p => new CambioPrevisto(
+                    p.Cambio.Ubicacion, p.Cambio.Describir(p.Actual), p.Cambio.DescribirObjetivo(p.Actual))),
+                a.Pendientes,
+                a.YaPuestos)).ToList(),
+            limpiezas.ConvertAll(l => new LimpiezaPrevista(l.Accion, l.Detalle)),
+            listos.Where(a => a.Pendientes.Count == 0).SelectMany(a => a.YaPuestos).ToList(),
+            notas,
+            DateTime.Now);
+    }
 
-        if (notas.Count > 0)
+    /// <summary>La operación entera en la consola: leer, preguntar lo que tiene impacto, vista previa, el sí y aplicar.</summary>
+    public static Resultado Ejecutar(string nombre, IReadOnlyList<Ajuste> ajustes, IReadOnlyList<Accion> acciones, Equipo equipo)
+    {
+        Consola.Titulo(nombre + (Simulacion ? "  (SIMULACIÓN)" : ""));
+        Consola.Linea("  Leyendo cómo está ahora tu equipo. Puede tardar unos segundos...", ConsoleColor.DarkGray);
+        Plan plan = Preparar(nombre, ajustes, acciones, equipo);
+
+        if (plan.Notas.Count > 0)
         {
             Consola.Seccion("No hace falta tocar o no se puede en este equipo");
-            foreach (string nota in notas) Consola.Parrafo("- " + nota, 4, ConsoleColor.DarkGray);
+            foreach (string nota in plan.Notas) Consola.Parrafo("- " + nota, 4, ConsoleColor.DarkGray);
         }
 
-        listos.RemoveAll(a => a.Pendientes.Count > 0 && !EstaAceptado(a.Ajuste.Titulo, a.Ajuste.Pregunta(equipo), []));
-        List<Pendiente> yaPuestos = listos.SelectMany(a => a.YaPuestos).ToList();
-        listos.RemoveAll(a => a.Pendientes.Count == 0);
-        limpiezas.RemoveAll(a => !EstaAceptado(a.Accion.Titulo, a.Accion.Pregunta, a.Detalle));
-        if (listos.Count == 0 && limpiezas.Count == 0)
-        {
-            AnotarElegidos(yaPuestos);
-            Consola.Linea();
-            Consola.Bien("No queda nada por cambiar.");
-            return Resultado.Correcto;
-        }
+        // Se pregunta en el mismo orden de siempre: primero los ajustes, después las limpiezas.
+        List<AjustePrevisto> elegidos = plan.Ajustes.Where(a => EstaAceptado(a.Titulo, a.Pregunta, [])).ToList();
+        List<LimpiezaPrevista> limpiezas = plan.Limpiezas.Where(l => EstaAceptado(l.Titulo, l.Accion.Pregunta, l.Detalle)).ToList();
+        if (elegidos.Count == 0 && limpiezas.Count == 0) return NadaQueCambiar(plan.YaPuestos);
 
-        MostrarVistaPrevia(listos, limpiezas);
-        List<Pendiente> pendientes = listos.SelectMany(a => a.Pendientes).ToList();
-        string total = $"{Contar(pendientes.Count, "cambio")} y {Contar(limpiezas.Count, "limpieza")}";
+        MostrarVistaPrevia(elegidos, limpiezas);
+        string total = Total(elegidos, limpiezas);
         Consola.Linea();
 
-        if (Simulacion)
-        {
-            Consola.Aviso($"SIMULACIÓN: se habrían hecho {total}, pero no se ha escrito nada.");
-            if (!Consola.Desatendida)
-                Consola.Parrafo("Para aplicarlo de verdad, vuelve al menú, pulsa S para apagar la simulación y repite.");
-            Bitacora.Escribir($"Simulación terminada: {total} sin aplicar.");
-            return Resultado.Correcto;
-        }
-
+        if (Simulacion) return TerminarSimulacion(total);
         if (MotivoParaNoCambiar(equipo) is string motivo)
         {
             Consola.Error(motivo);
@@ -74,13 +81,62 @@ internal static class Motor
             Consola.Linea("  No se ha cambiado nada.");
             return Resultado.NoSeHaHecho;
         }
+        return AplicarPlan(plan, elegidos, limpiezas);
+    }
 
-        Resultado resultado = Realizar(pendientes, limpiezas, reinicio: listos.Exists(a => a.Ajuste.Reinicio));
+    /// <summary>
+    /// Lo que pasa después del «sí»: punto de restauración (puede preguntar por él), respaldo, cambios y limpiezas. La
+    /// ventana llama aquí con lo que ha marcado la persona; la consola, después de «¿Aplico ahora…?». En simulación solo
+    /// cuenta lo que habría hecho.
+    /// </summary>
+    /// <param name="elegidos">Ajustes de <paramref name="plan"/> que se aplican, en el orden del plan.</param>
+    /// <param name="limpiezas">Limpiezas de <paramref name="plan"/> que se hacen, en el orden del plan.</param>
+    public static Resultado AplicarPlan(Plan plan, IReadOnlyCollection<AjustePrevisto> elegidos,
+        IReadOnlyCollection<LimpiezaPrevista> limpiezas)
+    {
+        List<Pendiente> yaPuestos = [.. plan.YaPuestos, .. elegidos.SelectMany(a => a.YaPuestos)];
+        if (elegidos.Count == 0 && limpiezas.Count == 0) return NadaQueCambiar(yaPuestos);
+        if (Simulacion) return TerminarSimulacion(Total(elegidos, limpiezas));
+        if (MotivoParaNoCambiar(plan.Equipo) is string motivo)
+        {
+            Consola.Error(motivo);
+            return Resultado.NoSeHaHecho;
+        }
+
+        List<Pendiente> pendientes = elegidos.SelectMany(a => a.Pendientes).ToList();
+        List<AccionLista> acciones = limpiezas.Select(l => new AccionLista(l.Accion, [.. l.Detalle])).ToList();
+        Resultado resultado = Realizar(pendientes, acciones, reinicio: elegidos.Any(a => a.Ajuste.Reinicio));
         if (resultado != Resultado.NoSeHaHecho) AnotarElegidos(yaPuestos);
         return resultado;
     }
 
-    private static void AnotarElegidos(List<Pendiente> yaPuestos)
+    /// <summary>«3 cambios y 1 limpieza»: el mismo texto de «¿Aplico ahora …?».</summary>
+    public static string Total(IReadOnlyCollection<AjustePrevisto> ajustes, IReadOnlyCollection<LimpiezaPrevista> limpiezas) =>
+        $"{Contar(ajustes.Sum(a => a.Pendientes.Count), "cambio")} y {Contar(limpiezas.Count, "limpieza")}";
+
+    /// <summary>No se ha elegido nada pendiente: solo se apunta lo que ya estaba puesto.</summary>
+    internal static Resultado NadaQueCambiar(IReadOnlyList<Pendiente> yaPuestos)
+    {
+        AnotarElegidos(yaPuestos);
+        Consola.Linea();
+        Consola.Bien("No queda nada por cambiar.");
+        return Resultado.Correcto;
+    }
+
+    /// <summary>El final de una simulación: cuenta lo que se habría hecho, sin escribir nada.</summary>
+    /// <param name="total">El texto de <see cref="Total"/>.</param>
+    internal static Resultado TerminarSimulacion(string total)
+    {
+        Consola.Aviso($"SIMULACIÓN: se habrían hecho {total}, pero no se ha escrito nada.");
+        if (!Consola.Desatendida)
+            Consola.Parrafo(Consola.EnVentana
+                ? "Para aplicarlo de verdad, apaga «Modo simulación» arriba en la ventana y repite."
+                : "Para aplicarlo de verdad, vuelve al menú, pulsa S para apagar la simulación y repite.");
+        Bitacora.Escribir($"Simulación terminada: {total} sin aplicar.");
+        return Resultado.Correcto;
+    }
+
+    private static void AnotarElegidos(IReadOnlyList<Pendiente> yaPuestos)
     {
         if (Simulacion || CarpetaDatos.Problema is not null || !Respaldo.Existe) return;
         try
@@ -292,7 +348,7 @@ internal static class Motor
         return listas;
     }
 
-    private static bool EstaAceptado(string titulo, string? pregunta, List<string> detalle)
+    private static bool EstaAceptado(string titulo, string? pregunta, IReadOnlyList<string> detalle)
     {
         if (pregunta is null) return true;
         Consola.Seccion("¿Lo quieres? " + titulo);
@@ -301,12 +357,13 @@ internal static class Motor
         return Consola.Confirmar("¿Lo incluyo?", sinNadie: false);
     }
 
-    private static void MostrarVistaPrevia(List<AjusteListo> listos, List<AccionLista> limpiezas)
+    private static void MostrarVistaPrevia(IReadOnlyList<AjustePrevisto> ajustes, IReadOnlyList<LimpiezaPrevista> limpiezas)
     {
         Consola.Titulo("VISTA PREVIA: lo que cambiaría en tu equipo");
         int modulo = 0;
-        foreach ((Ajuste ajuste, List<Pendiente> pendientes, _) in listos)
+        foreach (AjustePrevisto previsto in ajustes)
         {
+            Ajuste ajuste = previsto.Ajuste;
             if (ajuste.Modulo != modulo)
             {
                 modulo = ajuste.Modulo;
@@ -314,24 +371,25 @@ internal static class Motor
             }
             Consola.Linea("    " + ajuste.Titulo, ConsoleColor.Cyan);
             Consola.Parrafo(ajuste.Explicacion, 6);
-            foreach ((Cambio cambio, EntradaRespaldo actual) in pendientes)
+            foreach (CambioPrevisto cambio in previsto.Cambios)
             {
                 Consola.Linea("      - " + cambio.Ubicacion, ConsoleColor.DarkGray);
-                Consola.Linea($"        ahora: {cambio.Describir(actual)}   →   quedará: {cambio.DescribirObjetivo(actual)}",
-                    ConsoleColor.DarkGray);
+                Consola.Linea($"        ahora: {cambio.Ahora}   →   quedará: {cambio.Quedara}", ConsoleColor.DarkGray);
             }
         }
 
         if (limpiezas.Count == 0) return;
         Consola.Seccion("Limpiezas");
-        foreach ((Accion accion, List<string> detalle) in limpiezas)
+        foreach (LimpiezaPrevista limpieza in limpiezas)
         {
-            Consola.Linea("    " + accion.Titulo + (accion.SinVueltaAtras ? "  (no se puede deshacer)" : ""), ConsoleColor.Cyan);
-            foreach (string linea in detalle) Consola.Linea("      - " + linea, ConsoleColor.DarkGray);
+            Consola.Linea("    " + limpieza.Titulo + (limpieza.Accion.SinVueltaAtras ? "  (no se puede deshacer)" : ""),
+                ConsoleColor.Cyan);
+            foreach (string linea in limpieza.Detalle) Consola.Linea("      - " + linea, ConsoleColor.DarkGray);
         }
     }
 
-    private static string? MotivoParaNoCambiar(Equipo equipo)
+    /// <summary>Por qué no se puede cambiar nada en este equipo, o null si se puede. La ventana lo usa para no ofrecer «Aplicar».</summary>
+    internal static string? MotivoParaNoCambiar(Equipo equipo)
     {
         if (!equipo.EsWindows11) return "Este programa solo hace cambios en Windows 11.";
         return CarpetaDatos.Problema; // Sin carpeta no hay respaldo, y sin respaldo no se cambia nada.

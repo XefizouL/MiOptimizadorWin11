@@ -47,7 +47,10 @@ public sealed class PruebasPerfiles : PruebaSimulada
     {
         List<string> ids = Ids(Catalogo.DelPerfil(Perfil.Ambos, DeMesa()));
 
-        string[] soloDesdeSuMenu = ["OverlayTestMode", "DisableOverlays", "SysMain", "EnablePrefetcher"];
+        string[] soloDesdeSuMenu =
+        [
+            "OverlayTestMode", "DisableOverlays", "SysMain", "EnablePrefetcher", "SystemResponsiveness", "NetworkThrottlingIndex",
+        ];
         Assert.DoesNotContain(ids, id => soloDesdeSuMenu.Any(id.Contains));
     }
 

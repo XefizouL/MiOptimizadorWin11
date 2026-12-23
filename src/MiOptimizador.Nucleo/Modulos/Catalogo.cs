@@ -17,6 +17,7 @@ internal static class Catalogo
         6 => "MÓDULO 6 · Almacenamiento y limpieza",
         Modulo7Inicio.Numero => "MÓDULO 7 · Apps que se abren al encender",
         Opcionales.Numero => "OPCIONALES DE RIESGO (no están en ningún perfil)",
+        Multimedia.Numero => "MULTIMEDIA (MMCSS): audio, vídeo y red",
         _ => "",
     };
 
@@ -42,10 +43,12 @@ internal static class Catalogo
 
     /// <summary>
     /// Todos los cambios posibles por su identificador. Del respaldo solo se acepta lo que esté aquí y las apps de inicio.
-    /// Las opciones de MPO comparten identificador: cada una deja un valor distinto en el mismo sitio.
+    /// Las opciones de MPO comparten identificador, y las de Multimedia también: cada una deja un valor distinto en el
+    /// mismo sitio. No están en Ajustes porque no se pueden aplicar todas juntas.
     /// </summary>
     public static ILookup<string, Conocido> Conocidos(Equipo equipo) => Ajustes(equipo)
         .Concat(Modulo5Juegos.OpcionesMpo())
+        .Concat(Multimedia.Opciones())
         .SelectMany(ajuste => ajuste.Cambios.Select(c => new Conocido(ajuste.Grupo ?? ajuste.Titulo, c, ajuste.Reinicio)))
         .ToLookup(conocido => conocido.Cambio.Id, StringComparer.OrdinalIgnoreCase);
 

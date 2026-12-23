@@ -15,6 +15,16 @@ internal static class Revision
     /// <param name="Notas">Lo que no se ha podido comparar, y por qué.</param>
     public sealed record Informe(int Puestos, List<Perdido> Perdidos, List<string> Notas);
 
+    /// <summary>Un cambio que se ha perdido, con los textos ya leídos para enseñarlo en la ventana.</summary>
+    /// <param name="Id">El <see cref="Cambio.Id"/>: lo que se pasa a <see cref="Reponer"/> para volver a ponerlo.</param>
+    /// <param name="Titulo">El ajuste al que pertenece, como lo agrupa la opción U.</param>
+    /// <param name="Ahora">Cómo está ahora.</param>
+    /// <param name="LoDejaste">Cómo lo dejó el programa.</param>
+    /// <param name="EsSeguro">false si no consta que el cambio se llegara a hacer.</param>
+    /// <param name="Reinicio">true si hace falta reiniciar para que vuelva a hacer efecto.</param>
+    public sealed record PerdidoVisible(string Id, string Titulo, string Ubicacion, string Ahora, string LoDejaste,
+        bool EsSeguro, bool Reinicio);
+
     /// <summary>Al abrir el programa: una línea, y solo si hay algo que contar.</summary>
     public static void Avisar(Equipo equipo)
     {
@@ -48,7 +58,7 @@ internal static class Revision
         Consola.Linea();
         if (Motor.Simulacion)
         {
-            Consola.Aviso("SIMULACIÓN: no se ha escrito nada. Pulsa S en el menú para apagarla y repite.");
+            Consola.Aviso(Reversion.AvisoDeSimulacion);
             return Resultado.HayCambios;
         }
         if (!Consola.Confirmar($"¿Vuelvo a poner solo lo que ha cambiado ({informe.Perdidos.Count})?", sinNadie: false))
@@ -59,6 +69,52 @@ internal static class Revision
         resultado = Motor.Reponer(informe.Perdidos.ConvertAll(p => new Pendiente(p.Conocido.Cambio, p.Actual)), equipo,
             reinicio: informe.Perdidos.Exists(p => p.Conocido.Reinicio));
         return resultado == Resultado.NoSeHaHecho ? Resultado.HayCambios : resultado;
+    }
+
+    /// <summary>
+    /// La comparación de la opción U, sin enseñar nada en la pantalla. Lee Windows: llámalo en el hilo del motor.
+    /// </summary>
+    /// <returns>null si no hay respaldo o si la carpeta de datos no es de fiar (<see cref="Respaldo.Resumir"/> dice por qué).</returns>
+    /// <exception cref="RespaldoInutilizableException">El archivo está dañado o es de otro equipo.</exception>
+    public static Informe? Revisar(Equipo equipo)
+    {
+        if (CarpetaDatos.Problema is not null || !Respaldo.Existe) return null;
+        Informe informe = Comparar(Respaldo.AbrirOCrear(), equipo);
+        Bitacora.Escribir($"Revisión: {informe.Puestos} siguen puestos, {informe.Perdidos.Count} han cambiado.");
+        return informe;
+    }
+
+    /// <summary>Los textos «ahora» y «lo dejaste» de cada cambio perdido. Pueden leer Windows: llámalo en el hilo del motor.</summary>
+    public static List<PerdidoVisible> Describir(Informe informe) => informe.Perdidos.ConvertAll(p => new PerdidoVisible(
+        p.Conocido.Cambio.Id, p.Conocido.Titulo, p.Conocido.Cambio.Ubicacion,
+        p.Conocido.Cambio.Describir(p.Actual), p.Conocido.Cambio.DescribirObjetivo(p.Actual),
+        p.EsSeguro, p.Conocido.Reinicio));
+
+    /// <summary>
+    /// Vuelve a comparar y vuelve a poner lo que ha cambiado: todo (si <paramref name="ids"/> es null, como «sí» en la opción
+    /// U) o solo los cambios con esos <see cref="PerdidoVisible.Id"/>. La persona ya ha dicho que sí en la ventana; solo
+    /// puede preguntar por el punto de restauración.
+    /// </summary>
+    public static Resultado Reponer(Equipo equipo, IReadOnlySet<string>? ids)
+    {
+        if (Reversion.Abrir("No hay nada que revisar: todavía no has aplicado nada.", out Resultado resultado) is not Respaldo respaldo)
+            return resultado;
+        List<Perdido> perdidos = Comparar(respaldo, equipo).Perdidos
+            .Where(p => ids is null || ids.Contains(p.Conocido.Cambio.Id))
+            .ToList();
+        if (perdidos.Count == 0)
+        {
+            Consola.Bien("Todo sigue como lo dejaste: no hay nada que volver a poner.");
+            return Resultado.Correcto;
+        }
+        if (Motor.Simulacion)
+        {
+            Consola.Aviso(Reversion.AvisoDeSimulacion);
+            return Resultado.HayCambios;
+        }
+        Bitacora.Escribir($"--- Volver a poner lo que ha cambiado ({perdidos.Count}) ---");
+        return Motor.Reponer(perdidos.ConvertAll(p => new Pendiente(p.Conocido.Cambio, p.Actual)), equipo,
+            reinicio: perdidos.Exists(p => p.Conocido.Reinicio));
     }
 
     public static Informe Comparar(Respaldo respaldo, Equipo equipo)

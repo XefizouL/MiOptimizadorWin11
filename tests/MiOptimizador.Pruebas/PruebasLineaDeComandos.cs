@@ -1,3 +1,4 @@
+using MiOptimizadorWin11.Modulos;
 using MiOptimizadorWin11.Nucleo;
 
 namespace MiOptimizadorWin11.Pruebas;
@@ -25,6 +26,31 @@ public sealed class PruebasLineaDeComandos : PruebaSimulada
 
         Assert.Empty(Windows.Sucesos);
         Assert.False(Respaldo.Existe);
+    }
+
+    [Fact]
+    public void Seguridad_solo_mira_y_termina_bien_aunque_encuentre_riesgos()
+    {
+        IFuentesSeguridad antes = Auditoria.Fuentes;
+        Auditoria.Fuentes = new FuentesSeguridadSimuladas();
+        try
+        {
+            Windows.PonerValor(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA", 0); // Un riesgo de verdad.
+            List<string> foto = Windows.Foto();
+
+            Resultado resultado = LineaDeComandos.Ejecutar(["--seguridad"],
+                () => throw new InvalidOperationException("La auditoría no necesita analizar el equipo."));
+
+            Assert.Equal(Resultado.Correcto, resultado);
+            Assert.True(Auditoria.Revisar().Rojos > 0);
+            Assert.Empty(Windows.Sucesos);
+            Assert.Equal(foto, Windows.Foto());
+            Assert.False(Respaldo.Existe);
+        }
+        finally
+        {
+            Auditoria.Fuentes = antes;
+        }
     }
 
     [Fact]

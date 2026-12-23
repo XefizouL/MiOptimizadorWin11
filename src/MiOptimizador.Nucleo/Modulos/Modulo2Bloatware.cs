@@ -15,6 +15,10 @@ internal static class Modulo2Bloatware
 
     private const string ObtenerAyuda = "Microsoft.GetHelp";
 
+    /// <summary>Por qué no se tocan los Widgets cuando Windows los protege, y qué puede hacer la persona.</summary>
+    private const string ProteccionUcpd = "Windows no deja que otros programas lo cambien (protección UCPD). Apágalos tú en " +
+        "Configuración > Personalización > Barra de tareas";
+
     /// <summary>Las únicas apps que este programa sabe quitar, y volver a instalar con la opción T.</summary>
     public static readonly AppOpcional[] AppsOpcionales =
     [
@@ -51,6 +55,11 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Quitar publicidad y sugerencias",
             Explicacion = "Windows deja de instalar apps patrocinadas por su cuenta y de poner anuncios y consejos en Inicio, Configuración y el Explorador.",
+            Ganas = "Windows deja de instalar apps patrocinadas por su cuenta y de poner anuncios y consejos en Inicio, " +
+                "Configuración y el Explorador.",
+            Pierdes = "Casi nada: también dejan de salir los consejos de Windows, aunque alguno pudiera servirte.",
+            Fuente = "Sin página oficial de Microsoft para estos valores. La mayoría son interruptores de consejos y " +
+                "sugerencias de Configuración y de Opciones de carpeta.",
             Perfiles = Perfil.Ambos,
             Cambios =
             [
@@ -64,6 +73,10 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Desactivar el Copilot integrado en Windows",
             Explicacion = "Quita el botón y el panel antiguos. La app nueva de Copilot no hace caso a esta opción: se desinstala en Configuración > Aplicaciones.",
+            Ganas = "Quita el botón y el panel antiguos.",
+            Pierdes = "El panel antiguo de Copilot. La app nueva de Copilot no hace caso a esta opción: se desinstala en " +
+                "Configuración > Aplicaciones.",
+            Fuente = "Directiva «Turn off Windows Copilot» (Policy CSP - WindowsAI).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Cambios =
@@ -78,12 +91,12 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Desactivar los Widgets",
             Explicacion = "Quita el panel de noticias y el tiempo de la barra de tareas.",
+            Ganas = "Quita el panel de noticias y el tiempo de la barra de tareas.",
+            Pierdes = "Ya no verás el tiempo ni las noticias en la barra de tareas.",
+            Fuente = "Directiva «Allow widgets» (Policy CSP - NewsAndInterests).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
-            Bloqueo = _ => WindowsProtegeLosWidgets()
-                ? "Windows no deja que otros programas lo cambien (protección UCPD). Apágalos tú en Configuración > " +
-                    "Personalización > Barra de tareas"
-                : null,
+            Bloqueo = _ => WindowsProtegeLosWidgets() ? ProteccionUcpd : null,
             Cambios = [new CambioWidgets()],
         },
         new Ajuste
@@ -91,6 +104,10 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Quitar la búsqueda web de Bing en Inicio",
             Explicacion = "Inicio busca solo en tu equipo y sin imágenes del día. A cambio, el Explorador de archivos deja de recordar lo que buscaste.",
+            Ganas = "Inicio busca solo en tu equipo y sin imágenes del día.",
+            Pierdes = "El Explorador de archivos deja de recordar lo que buscaste.",
+            Fuente = "Directivas «Turn off display of recent search entries in the File Explorer search box» y «Allow " +
+                "search highlights».",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Cambios =
@@ -107,6 +124,12 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Desactivar Recall",
             Explicacion = "Windows deja de hacer capturas de tu pantalla para buscarlas después.",
+            Ganas = "Windows deja de hacer capturas de tu pantalla para buscarlas después.",
+            Pierdes = "Windows borra las capturas guardadas y eso NO se puede recuperar. También desinstala Recall: si " +
+                "deshaces el cambio, Windows vuelve a permitirlo, pero tendrías que activarlo tú en «Activar o desactivar " +
+                "las características de Windows».",
+            Fuente = "Directivas «Allow Recall to be enabled» y «Turn off saving snapshots for use with Recall» (Policy CSP " +
+                "- WindowsAI).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Bloqueo = equipo => equipo.RecallActivado ? null : "no está activado en este equipo",
@@ -125,6 +148,10 @@ internal static class Modulo2Bloatware
             Modulo = 2,
             Titulo = "Desactivar el servicio de IA local (WSAIFabricSvc)",
             Explicacion = "Windows deja de tener preparada la inteligencia artificial que funciona dentro del equipo.",
+            Ganas = "Un servicio menos esperando en segundo plano. En muchos equipos apenas gasta memoria, así que la mejora " +
+                "suele ser pequeña.",
+            Pierdes = "Pueden fallar algunas funciones de IA de Windows y de sus apps.",
+            Fuente = "Sin página oficial de Microsoft para este servicio (WSAIFabricSvc).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Pregunta = _ => "Este servicio prepara la inteligencia artificial que funciona sin Internet. Sin él pueden fallar " +
@@ -145,6 +172,9 @@ internal static class Modulo2Bloatware
     private sealed class CambioWidgets() : CambioRegistro(false, Widgets, WidgetsPermitidos, RegistryValueKind.DWord, 0)
     {
         public override bool ExisteAqui(EntradaRespaldo actual) => !WindowsProtegeLosWidgets();
+
+        /// <summary>El mismo aviso que el bloqueo del ajuste: así la ventana enseña «Protegido por Windows» y qué hacer.</summary>
+        public override string? Proteccion(EntradaRespaldo actual) => WindowsProtegeLosWidgets() ? ProteccionUcpd : null;
     }
 
     public static List<Accion> Limpiezas()

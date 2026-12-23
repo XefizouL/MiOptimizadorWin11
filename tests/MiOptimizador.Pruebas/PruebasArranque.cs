@@ -122,6 +122,32 @@ public sealed class PruebasArranque : PruebaSimulada
     }
 
     [Fact]
+    public void Desde_la_ventana_se_apaga_y_se_vuelve_a_encender_sin_preguntar()
+    {
+        string nombre = CrearApp("Run", deUsuario: true);
+        List<string> antes = Windows.Foto();
+
+        Assert.Equal(Resultado.Correcto, Modulo7Inicio.Cambiar(Assert.Single(Arranque.Listar()), [], SinAntivirusRaro(), DeMesa()));
+        Assert.False(Assert.Single(Arranque.Listar()).Habilitada);
+        Assert.NotNull(Windows.Valor(Marcas + "Run", nombre));
+
+        // Encenderla otra vez devuelve la marca de antes: no queda nada que deshacer.
+        Assert.Equal(Resultado.Correcto, Modulo7Inicio.Cambiar(Assert.Single(Arranque.Listar()), [], SinAntivirusRaro(), DeMesa()));
+        Assert.Equal(antes, Windows.Foto());
+        Assert.False(Respaldo.Existe);
+    }
+
+    [Fact]
+    public void Desde_la_ventana_una_protegida_tampoco_se_apaga()
+    {
+        Windows.PonerValor(Run, "Defensa", $"\"{Rutas.System32}\\cmd.exe\"", RegistryValueKind.String);
+
+        Assert.Equal(Resultado.NoSeHaHecho, Modulo7Inicio.Cambiar(Assert.Single(Arranque.Listar()), [], SinAntivirusRaro(), DeMesa()));
+
+        Assert.Empty(Windows.Sucesos);
+    }
+
+    [Fact]
     public void La_seguridad_Windows_y_los_controladores_no_se_tocan()
     {
         var fabricantes = new Dictionary<string, string>

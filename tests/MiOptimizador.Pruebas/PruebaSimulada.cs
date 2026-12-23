@@ -23,6 +23,9 @@ public abstract class PruebaSimulada : IDisposable
         @"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters";
     private protected const string Edge = @"HKLM\SOFTWARE\Policies\Microsoft\Edge";
 
+    /// <summary>Los valores de MMCSS (Multimedia). Ojo: en las pruebas nada puede llamarse Multimedia, como la clase.</summary>
+    private protected const string Mmcss = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+
     private readonly DirectoryInfo _carpeta = Directory.CreateTempSubdirectory("MiOptimizadorWin11_");
 
     protected PruebaSimulada()
@@ -117,6 +120,8 @@ public abstract class PruebaSimulada : IDisposable
         windows.PonerValor(@"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2);
         windows.PonerValor(Disco, "NtfsDisableLastAccessUpdate", unchecked((int)0x80000002));
         windows.PonerValor(Prefetch, "EnablePrefetcher", 3);
+        windows.PonerValor(Mmcss, "SystemResponsiveness", 20); // MMCSS como viene en Windows 11.
+        windows.PonerValor(Mmcss, "NetworkThrottlingIndex", 10);
         // ...y las carpetas del Registro donde el programa crea los que faltan.
         windows.PonerValor(@"HKLM\SOFTWARE\Policies\Microsoft", "Otra", 1);
         windows.PonerValor(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", "RPSessionInterval", 1);

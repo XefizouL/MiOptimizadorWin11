@@ -91,7 +91,29 @@ internal static class Modulo7Inicio
         Consola.Pausa();
     }
 
-    private static Ajuste Crear(AppDeInicio app, bool activar, List<GrupoApp> abiertas, bool preguntar)
+    /// <summary>
+    /// Activa o desactiva esa app. La persona ya ha dicho que sí en la ventana. Es lo mismo que hace un número del menú,
+    /// pero sin preguntar ni esperar a que se pulse una tecla.
+    /// </summary>
+    public static Resultado Cambiar(AppDeInicio app, List<GrupoApp> abiertas, AppsIntocables intocables, Equipo equipo)
+    {
+        bool activar = !app.Habilitada;
+        // Las mismas reglas que en el menú: volver a activar no tiene peligro, salvo en las apps de la Tienda.
+        if ((!activar || app.Sitio is null) && intocables.Motivo(app) is string motivo)
+        {
+            Consola.Aviso($"{app.Nombre} no se toca: {motivo}.");
+            return Resultado.NoSeHaHecho;
+        }
+
+        // Si es volver a como estaba al principio, mejor devolver la marca original, byte a byte, que escribir una parecida.
+        Ajuste ajuste = Crear(app, activar, abiertas, preguntar: false);
+        if (Reversion.SirveParaDejarla(ajuste.Cambios[0], activar))
+            return Reversion.DeshacerCambioSinPreguntar(ajuste.Cambios[0], equipo);
+        Plan plan = Motor.Preparar("APPS DE INICIO", [ajuste], [], equipo);
+        return Motor.AplicarPlan(plan, plan.Ajustes, []);
+    }
+
+    internal static Ajuste Crear(AppDeInicio app, bool activar, List<GrupoApp> abiertas, bool preguntar)
     {
         SitioDeInicio sitio = app.Sitio ?? throw new InvalidOperationException("las apps de la Tienda no se cambian desde aquí");
         string memoria = Memoria(app, abiertas);
@@ -112,7 +134,7 @@ internal static class Modulo7Inicio
         };
     }
 
-    private static string Memoria(AppDeInicio app, List<GrupoApp> abiertas)
+    internal static string Memoria(AppDeInicio app, List<GrupoApp> abiertas)
     {
         List<GrupoApp> suyas = Procesos.DeUnaApp(app.Ejecutable, abiertas);
         if (suyas.Count == 0) return app.Ejecutable.Length == 0 ? "no sé cuánta memoria usa" : "no está abierta, así que no usa memoria";

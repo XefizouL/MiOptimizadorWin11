@@ -33,6 +33,9 @@ internal static class Modulo6Almacenamiento
             Modulo = 6,
             Titulo = "No anotar cuándo se abrió cada archivo",
             Explicacion = "Ahorra escrituras en el disco. Algún programa antiguo de copias de seguridad podría usar ese dato.",
+            Ganas = "Ahorra escrituras en el disco.",
+            Pierdes = "Algún programa antiguo de copias de seguridad podría usar ese dato.",
+            Fuente = "Página de Microsoft «fsutil behavior» (opción disablelastaccess).",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Cambios = [new CambioUltimoAcceso()],
@@ -43,6 +46,10 @@ internal static class Modulo6Almacenamiento
             Titulo = "Que el Sensor de almacenamiento solo toque los temporales",
             Grupo = SensorCompleto,
             Explicacion = "De fábrica, el Sensor también vacía la papelera y deja solo en Internet los archivos de OneDrive que no abras en 30 días. Con esto no toca ni la papelera, ni Descargas, ni OneDrive.",
+            Ganas = "El Sensor no toca ni la papelera, ni Descargas, ni OneDrive.",
+            Pierdes = "Nada: la papelera solo se vacía cuando tú lo decidas.",
+            Fuente = "Directiva «Configure Storage Sense Cloud Content dehydration threshold» (Policy CSP - Storage) y los " +
+                "interruptores del Sensor de almacenamiento en Configuración.",
             Perfiles = Perfil.Ambos,
             Bloqueo = _ => ElSensorYaEstaEncendido()
                 ? "el Sensor ya está encendido, así que se respeta lo que tenga puesto"
@@ -61,6 +68,10 @@ internal static class Modulo6Almacenamiento
             Titulo = "Encender el Sensor de almacenamiento para los temporales",
             Grupo = SensorCompleto,
             Explicacion = "Windows borrará los archivos temporales una vez al mes.",
+            Ganas = "Windows borrará los archivos temporales una vez al mes.",
+            Pierdes = "Los temporales se borran sin preguntarte. En Windows Home, el Sensor podría dejar solo en Internet los " +
+                "archivos de OneDrive que no abras en 30 días (no los borra, pero sin conexión no se abrirían).",
+            Fuente = "Página de ayuda de Microsoft «Manage drive space with Storage Sense».",
             Perfiles = Perfil.Ambos,
             Pregunta = equipo => equipo.EsHome && !ElSensorYaEstaEncendido()
                 ? "Tienes Windows Home, y ahí Microsoft no garantiza que el Sensor respete OneDrive: podría dejar solo en " +
@@ -79,6 +90,9 @@ internal static class Modulo6Almacenamiento
             Modulo = 6,
             Titulo = "Menús más rápidos",
             Explicacion = "Los submenús se abren casi al instante.",
+            Ganas = "Los submenús se abren casi al instante.",
+            Pierdes = "Si mueves el ratón deprisa por un menú, puede abrirse algún submenú sin querer.",
+            Fuente = "Valor «MenuShowDelay» de la documentación antigua de Microsoft. Windows trae 400 milisegundos.",
             Perfiles = Perfil.Ambos,
             Reinicio = true,
             Cambios = [Hacer.TextoEnUsuario(@"Control Panel\Desktop", "MenuShowDelay", "10")],

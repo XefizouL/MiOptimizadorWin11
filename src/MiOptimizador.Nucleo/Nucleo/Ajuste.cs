@@ -33,6 +33,18 @@ internal sealed class Ajuste
 
     /// <summary>Devuelve qué hay que avisar antes de incluirlo, o null si no hace falta preguntar.</summary>
     public Func<Equipo, string?> Pregunta { get; init; } = _ => null;
+
+    /// <summary>Qué ganas con este ajuste, en una o dos frases sencillas. La ventana lo enseña junto al ajuste.</summary>
+    public string? Ganas { get; init; }
+
+    /// <summary>Qué pierdes o qué riesgo tiene, en una o dos frases sencillas.</summary>
+    public string? Pierdes { get; init; }
+
+    /// <summary>
+    /// Dónde lo explica Microsoft, en corto: el nombre de la directiva, el título de su página o su dirección (https://).
+    /// Si Microsoft no lo documenta, lo dice tal cual. La ventana lo enseña en «Ver detalle técnico».
+    /// </summary>
+    public string? Fuente { get; init; }
 }
 
 /// <summary>Una limpieza: algo que se hace una vez y no queda guardado en el respaldo.</summary>

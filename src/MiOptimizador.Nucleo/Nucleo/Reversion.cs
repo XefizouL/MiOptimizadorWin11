@@ -2,9 +2,26 @@ using MiOptimizadorWin11.Modulos;
 
 namespace MiOptimizadorWin11.Nucleo;
 
+/// <summary>Una cosa guardada en el respaldo, explicada para personas.</summary>
+/// <param name="Ubicacion">Dónde está, igual que en la consola.</param>
+/// <param name="Fecha">Cuándo se guardó cómo estaba.</param>
+/// <param name="Destino">El mismo texto que la consola: «volverá a: …», «no se puede: …» o por qué solo se olvida.</param>
+/// <param name="Aplicado">true = se cambió y se comprobó; false = Windows no dejó cambiarlo; null = no consta.</param>
+internal sealed record EntradaGuardada(string Ubicacion, DateTime Fecha, string Destino, bool? Aplicado);
+
+/// <summary>Lo que deshace de una vez la opción H: un ajuste, una app de inicio o una cosa suelta.</summary>
+/// <param name="Titulo">El nombre que enseña la opción H. Es lo que se pasa a <see cref="Reversion.Deshacer"/>.</param>
+/// <param name="Desde">La fecha más antigua de sus entradas: la que enseña la opción H.</param>
+internal sealed record GrupoGuardado(string Titulo, DateTime Desde, IReadOnlyList<EntradaGuardada> Entradas);
+
 /// <summary>Opciones R y H: devuelven todo, o un solo ajuste, a como estaba, usando backup_original.json.</summary>
 internal static class Reversion
 {
+    /// <summary>Lo que se enseña cuando la simulación está encendida y se iba a escribir algo.</summary>
+    internal static string AvisoDeSimulacion => Consola.EnVentana
+        ? "SIMULACIÓN: no se ha escrito nada. Apaga «Modo simulación» arriba en la ventana y repite."
+        : "SIMULACIÓN: no se ha escrito nada. Pulsa S en el menú para apagarla y repite.";
+
     public static Resultado Ejecutar(Equipo equipo)
     {
         Consola.Titulo("REVERTIR TODO AL ESTADO ORIGINAL" + (Motor.Simulacion ? "  (SIMULACIÓN)" : ""));
@@ -34,7 +51,7 @@ internal static class Reversion
             if (Abrir("No hay nada que deshacer.", out _) is not Respaldo respaldo) return;
             ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
             List<IGrouping<string, EntradaRespaldo>> grupos = respaldo.Entradas
-                .GroupBy(entrada => conocidos.ParaDeshacer(entrada)?.Titulo ?? entrada.Ubicacion)
+                .GroupBy(entrada => TituloDe(conocidos, entrada))
                 .ToList();
             if (grupos.Count == 0)
             {
@@ -89,6 +106,62 @@ internal static class Reversion
         return PedirYRestaurar(respaldo, [entrada], conocidos, "¿Lo devuelvo a como estaba?");
     }
 
+    /// <summary>
+    /// Como <see cref="DeshacerCambio"/>, pero sin título, sin vista previa y sin preguntar: la persona ya ha dicho que sí en
+    /// la ventana.
+    /// </summary>
+    public static Resultado DeshacerCambioSinPreguntar(Cambio cambio, Equipo equipo)
+    {
+        if (Abrir("No hay nada que deshacer.", out Resultado resultado) is not Respaldo respaldo) return resultado;
+        if (respaldo.Buscar(cambio.Capturar()) is not EntradaRespaldo entrada) return Resultado.Correcto;
+        return RestaurarElegidas(respaldo, [entrada], Catalogo.Conocidos(equipo));
+    }
+
+    /// <summary>
+    /// Los mismos grupos, en el mismo orden y con los mismos nombres, que enseña la opción H. No escribe en la pantalla, pero
+    /// lee Windows para saber qué pasaría con cada cosa: llámalo en el hilo del motor.
+    /// </summary>
+    public static List<GrupoGuardado> Grupos(Respaldo respaldo, Equipo equipo)
+    {
+        ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
+        return respaldo.Entradas
+            .GroupBy(entrada => TituloDe(conocidos, entrada))
+            .Select(grupo => new GrupoGuardado(
+                grupo.Key,
+                grupo.Min(entrada => entrada.Fecha),
+                grupo.Select(entrada => new EntradaGuardada(entrada.Ubicacion, entrada.Fecha,
+                    Destino(respaldo, entrada, conocidos.ParaDeshacer(entrada)?.Cambio), entrada.Aplicado)).ToList()))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Devuelve a su sitio los grupos con esos títulos (los <see cref="GrupoGuardado.Titulo"/> de <see cref="Grupos"/>), o
+    /// todo lo guardado si es null, como la opción R. La persona ya ha dicho que sí en la ventana: aquí no se pregunta nada.
+    /// Vuelve a abrir el respaldo, así que da igual que la lista que vio la persona sea de hace un rato.
+    /// </summary>
+    public static Resultado Deshacer(Equipo equipo, IReadOnlySet<string>? titulos)
+    {
+        string siNoHay = titulos is null
+            ? "No hay nada que revertir: no existe " + Rutas.ArchivoRespaldo + "."
+            : "No hay nada que deshacer.";
+        if (Abrir(siNoHay, out Resultado resultado) is not Respaldo respaldo) return resultado;
+
+        ILookup<string, Conocido> conocidos = Catalogo.Conocidos(equipo);
+        List<EntradaRespaldo> entradas = respaldo.Entradas
+            .Where(entrada => titulos is null || titulos.Contains(TituloDe(conocidos, entrada)))
+            .ToList();
+        if (entradas.Count == 0)
+        {
+            Consola.Aviso("No hay ajustes guardados que devolver a su sitio.");
+            return Resultado.Correcto;
+        }
+        return RestaurarElegidas(respaldo, entradas, conocidos);
+    }
+
+    /// <summary>El nombre con el que agrupa la opción H: el del ajuste (o su grupo), «App de inicio: …» o la ubicación.</summary>
+    private static string TituloDe(ILookup<string, Conocido> conocidos, EntradaRespaldo entrada) =>
+        conocidos.ParaDeshacer(entrada)?.Titulo ?? entrada.Ubicacion;
+
     /// <summary>Abre el respaldo si lo hay y es de fiar. Si no, explica por qué y devuelve null.</summary>
     public static Respaldo? Abrir(string siNoHay, out Resultado resultado)
     {
@@ -120,13 +193,26 @@ internal static class Reversion
     {
         if (Motor.Simulacion)
         {
-            Consola.Aviso("SIMULACIÓN: no se ha escrito nada. Pulsa S en el menú para apagarla y repite.");
+            Consola.Aviso(AvisoDeSimulacion);
             return Resultado.Correcto;
         }
         if (!Consola.Confirmar(pregunta, sinNadie: true))
         {
             Consola.Linea("  No se ha cambiado nada.");
             return Resultado.NoSeHaHecho;
+        }
+        return RestaurarElegidas(respaldo, entradas, conocidos);
+    }
+
+    /// <summary>Lo que hacen R, H y la ventana después del «sí»: devolver esas entradas a su sitio y contar cómo ha ido.</summary>
+    /// <param name="respaldo">El respaldo recién abierto del que salen <paramref name="entradas"/>.</param>
+    internal static Resultado RestaurarElegidas(Respaldo respaldo, IReadOnlyList<EntradaRespaldo> entradas,
+        ILookup<string, Conocido> conocidos)
+    {
+        if (Motor.Simulacion)
+        {
+            Consola.Aviso(AvisoDeSimulacion);
+            return Resultado.Correcto;
         }
 
         Bitacora.Escribir($"--- Revertir ({entradas.Count} de {respaldo.Entradas.Count}) ---");
@@ -285,6 +371,8 @@ internal static class Reversion
         if (respaldo.SinVueltaAtras.Count == 0) return;
         Consola.Seccion("Esto no lo puede devolver el programa");
         foreach (string hecho in respaldo.SinVueltaAtras) Consola.Parrafo("- " + hecho, 4, ConsoleColor.DarkGray);
-        Consola.Parrafo("Las apps se vuelven a instalar desde Microsoft Store: la opción T del menú abre la página de cada una.", 4);
+        Consola.Parrafo(Consola.EnVentana
+            ? "Las apps se vuelven a instalar desde Microsoft Store: en «Extras», «Reinstalar desde Microsoft Store (T)» abre la página de cada una."
+            : "Las apps se vuelven a instalar desde Microsoft Store: la opción T del menú abre la página de cada una.", 4);
     }
 }

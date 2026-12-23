@@ -37,7 +37,8 @@ internal static class Tienda
         }
     }
 
-    private static HashSet<string>? BuscarInstaladas()
+    /// <summary>Los paquetes de la lista que tiene la persona, o null si no se ha podido saber. Usa PowerShell: tarda.</summary>
+    internal static HashSet<string>? BuscarInstaladas()
     {
         try
         {
@@ -52,7 +53,8 @@ internal static class Tienda
         }
     }
 
-    private static void Abrir(AppOpcional app)
+    /// <summary>Abre su página en Microsoft Store sin permisos de administrador, y dice qué hacer si no se abre.</summary>
+    internal static void Abrir(AppOpcional app)
     {
         string enElNavegador = "https://apps.microsoft.com/detail/" + app.Ficha;
         try

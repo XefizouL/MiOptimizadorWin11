@@ -45,6 +45,7 @@ public sealed class PruebasEnMaquinaReal : IDisposable
     {
         CarpetaDatos.Preparar();
         Assert.Null(CarpetaDatos.Problema);
+        // Si un valor tiene varias opciones (MPO, Multimedia), se prueba la primera: la de Windows.
         Dictionary<string, Cambio> catalogo = Catalogo.Conocidos(Equipo.Analizar()).ToDictionary(c => c.Key, c => c.First().Cambio);
         foreach (Cambio inventado in CrearServicioYTarea()) catalogo.Add(inventado.Id, inventado);
         List<Pendiente> pendientes = LeerPendientes(catalogo.Values);
@@ -99,6 +100,24 @@ public sealed class PruebasEnMaquinaReal : IDisposable
 
         Assert.NotNull(CarpetaDatos.Problema);
         Assert.Equal(Resultado.NoSeHaHecho, Reversion.Ejecutar(new Equipo()));
+    }
+
+    [SoloEnGitHub("lee la seguridad de un Windows de verdad")]
+    public void La_auditoria_de_seguridad_revisa_un_Windows_de_verdad_sin_fallar()
+    {
+        IFuentesSeguridad antes = Auditoria.Fuentes;
+        Auditoria.Fuentes = new FuentesDeWindows();
+        try
+        {
+            // Sin comprobar colores: la máquina de GitHub es un Windows Server y tiene puntos en rojo.
+            InformeSeguridad informe = Auditoria.Revisar();
+            Assert.Equal(15, informe.Puntos.Count);
+            Assert.All(informe.Puntos, punto => Assert.False(string.IsNullOrWhiteSpace(punto.Resumen)));
+        }
+        finally
+        {
+            Auditoria.Fuentes = antes;
+        }
     }
 
     private static void UsarOtraCarpeta() => Rutas.Datos = Path.Combine(

@@ -146,10 +146,50 @@ internal static class Arranque
     }
 
     /// <summary>
-    /// %APPDATA% y compañía son de cada persona. Si el permiso de administrador es de otra cuenta, Windows las
+    /// %APPDATA%, %TEMP% y compañía son de cada persona. Si el permiso de administrador es de otra cuenta, Windows las
     /// cambiaría por las carpetas de esa otra.
     /// </summary>
-    private static string Expandir(string texto)
+    internal static string Expandir(string texto)
+    {
+        texto = CambiarLasDeLaPersona(texto);
+        if (texto.Contains("%TEMP%", StringComparison.OrdinalIgnoreCase) || texto.Contains("%TMP%", StringComparison.OrdinalIgnoreCase))
+        {
+            // Solo se busca cuando hace falta, porque hay que leer el Registro.
+            string temporal = TempDeLaPersona();
+            texto = texto
+                .Replace("%TEMP%", temporal, StringComparison.OrdinalIgnoreCase)
+                .Replace("%TMP%", temporal, StringComparison.OrdinalIgnoreCase);
+        }
+        return Environment.ExpandEnvironmentVariables(texto);
+    }
+
+    /// <summary>
+    /// La carpeta temporal (%TEMP%) de la persona que usa el equipo, aunque el programa tenga el permiso de administrador
+    /// de otra cuenta. Windows la apunta en el Registro de cada persona, casi siempre como
+    /// «%USERPROFILE%\AppData\Local\Temp». Si no está apuntada, se usa esa misma.
+    /// </summary>
+    public static string TempDeLaPersona()
+    {
+        foreach (string nombre in new[] { "TEMP", "TMP" })
+        {
+            object? dato;
+            try
+            {
+                dato = Plataforma.Registro.Leer(true, "Environment", nombre)?.Dato;
+            }
+            catch (Exception e) when (e is System.Security.SecurityException or IOException or UnauthorizedAccessException)
+            {
+                break; // Si Windows no deja leerla, se usa la de siempre.
+            }
+            // Se lee sin expandir, así que las variables de la persona se cambian aquí por sus carpetas.
+            if (dato is string crudo && crudo.Trim().Length > 0)
+                return Environment.ExpandEnvironmentVariables(CambiarLasDeLaPersona(crudo.Trim()));
+        }
+        return Path.Combine(Sesion.Actual.Perfil, @"AppData\Local\Temp");
+    }
+
+    /// <summary>Cambia %USERPROFILE%, %APPDATA% y %LOCALAPPDATA% por las carpetas de la persona. Lo demás lo deja.</summary>
+    private static string CambiarLasDeLaPersona(string texto)
     {
         (string Nombre, string Ruta)[] personales =
         [
@@ -158,7 +198,7 @@ internal static class Arranque
             ("%LOCALAPPDATA%", Path.Combine(Sesion.Actual.Perfil, @"AppData\Local")),
         ];
         foreach ((string nombre, string ruta) in personales) texto = texto.Replace(nombre, ruta, StringComparison.OrdinalIgnoreCase);
-        return Environment.ExpandEnvironmentVariables(texto);
+        return texto;
     }
 
     /// <summary>En la carpeta Inicio suele haber accesos directos: se mira a qué programa llevan, sin abrirlo.</summary>

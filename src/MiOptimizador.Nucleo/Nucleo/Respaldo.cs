@@ -58,6 +58,13 @@ public sealed class ContenidoRespaldo
 
 internal sealed class RespaldoInutilizableException(string mensaje) : Exception(mensaje);
 
+/// <summary>Cómo está el respaldo, para enseñarlo de un vistazo.</summary>
+/// <param name="Existe">true si el archivo backup_original.json está en la carpeta de datos.</param>
+/// <param name="Creado">Cuándo se creó (la primera vez que se cambió algo), o null si no hay o no se puede leer.</param>
+/// <param name="Entradas">Cuántas cosas técnicas guarda: lo que cuenta la pregunta de la opción R.</param>
+/// <param name="Problema">Por qué no se puede usar, ya explicado para la persona, o null si se puede (o si no hay).</param>
+internal sealed record ResumenRespaldo(bool Existe, DateTime? Creado, int Entradas, string? Problema);
+
 /// <summary>
 /// El archivo backup_original.json. Guarda siempre el PRIMER estado de cada cosa: aunque se apliquen los
 /// cambios varias veces, el original no se sobrescribe.
@@ -93,6 +100,29 @@ internal sealed class Respaldo
     public IReadOnlyList<EntradaRespaldo> Entradas => _contenido.Entradas;
 
     public IReadOnlyList<string> SinVueltaAtras => _contenido.SinVueltaAtras;
+
+    /// <summary>Cuándo se creó este respaldo. El archivo se escribe la primera vez que se cambia algo.</summary>
+    public DateTime Creado => _contenido.Creado;
+
+    /// <summary>
+    /// Cómo está el respaldo, sin escribir nada en la pantalla ni en el disco y sin lanzar errores: si el archivo está
+    /// dañado, es de otro ordenador o la carpeta de datos no es de fiar, el motivo va en <see cref="ResumenRespaldo.Problema"/>.
+    /// </summary>
+    public static ResumenRespaldo Resumir()
+    {
+        if (CarpetaDatos.Problema is string problema) return new ResumenRespaldo(Existe, null, 0, problema);
+        if (!Existe) return new ResumenRespaldo(false, null, 0, null);
+        try
+        {
+            Respaldo respaldo = AbrirOCrear();
+            return new ResumenRespaldo(true, respaldo.Creado, respaldo.Entradas.Count, null);
+        }
+        catch (Exception e) when (e is RespaldoInutilizableException or IOException or UnauthorizedAccessException
+                                      or System.Security.SecurityException)
+        {
+            return new ResumenRespaldo(true, null, 0, e.Message);
+        }
+    }
 
     /// <exception cref="RespaldoInutilizableException">El archivo está dañado o es de otro ordenador.</exception>
     public static Respaldo AbrirOCrear()
