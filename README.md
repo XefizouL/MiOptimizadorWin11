@@ -97,11 +97,14 @@ Update cambió algo**, en **Medir y revisar**, te enseña qué es y, si quieres,
   apps, Recall o el servicio de IA local, te avisa.
 - **Telemetría y segundo plano:** reduce los datos que se envían a Microsoft, impide que Edge se quede trabajando por
   detrás y deja de compartir las actualizaciones descargadas con otros equipos.
+- **Arranque y menús:** quita la espera que Windows pone a las apps que se abren al encender y hace que los submenús se
+  abran casi al instante.
 - **Energía** (solo Gaming): plan de alto rendimiento y programas sin freno. En portátiles avisa de la batería y pide
   confirmación. En los que usan el reposo moderno (S0) no cambia el plan: ofrece el modo **Mejor rendimiento** de Windows,
   y solo con el cargador puesto.
 - **Juegos** (solo Gaming): apaga la grabación oculta y activa el Modo Juego y las optimizaciones gráficas.
-- **Almacenamiento:** borra los temporales de más de 24 horas y activa el Sensor de almacenamiento solo para temporales.
+- **Almacenamiento:** borra los temporales de más de 24 horas, activa el Sensor de almacenamiento solo para temporales y
+  deja de anotar cuándo se abrió cada archivo, lo que ahorra escrituras en el disco.
 
 Esto no está en los perfiles; solo se hace si lo eliges tú:
 
