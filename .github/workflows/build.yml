@@ -50,7 +50,7 @@ jobs:
         run: |
           $informe = [xml](Get-Content TestResults/pruebas.trx -Raw)
           $total = [int]$informe.TestRun.ResultSummary.Counters.total
-          $minimo = 97 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
+          $minimo = 299 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
           if ($total -lt $minimo) { throw "Se han pasado $total pruebas y deberían ser al menos $minimo" }
           Write-Host "Pruebas pasadas: $total"
 
@@ -82,6 +82,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "--estado ha terminado con el código $LASTEXITCODE" }
           & $exe --simular
           if ($LASTEXITCODE -ne 0) { throw "--simular ha terminado con el código $LASTEXITCODE" }
+          # La auditoría solo mira, y termina con 0 aunque encuentre cosas en rojo (en esta máquina de pruebas las hay).
+          & $exe --seguridad
+          if ($LASTEXITCODE -ne 0) { throw "--seguridad ha terminado con el código $LASTEXITCODE" }
           & $exe --aplicar-seguro
           if ($LASTEXITCODE -ne 1) { throw "Esto no es Windows 11: debería negarse y ha terminado con el código $LASTEXITCODE" }
           if (Test-Path $respaldo) { throw 'Ha guardado un respaldo sin cambiar nada' }
@@ -168,17 +171,31 @@ jobs:
       - name: Descargar el código
         uses: actions/checkout@v7
 
+      - name: Descargar la ventana recién compilada
+        uses: actions/download-artifact@v8
+        with:
+          name: MiOptimizadorWin11
+          path: descarga/ventana
+
       - name: Descargar la consola recién compilada
         uses: actions/download-artifact@v8
         with:
           name: MiOptimizadorWin11-CLI
           path: descarga/cli
 
-      - name: Probar el menú, los perfiles, lo opcional y la vuelta atrás
+      # Con -Gui, el guion abre también la ventana en su modo de prueba (--autoprueba) y deja sus capturas en tests/capturas.
+      - name: Probar el menú, los perfiles, lo opcional, la ventana y la vuelta atrás
         shell: powershell
-        run: ./tests/ProbarEnWindows11.ps1 -Exe ./descarga/cli/MiOptimizadorWin11-CLI.exe
+        run: ./tests/ProbarEnWindows11.ps1 -Exe ./descarga/cli/MiOptimizadorWin11-CLI.exe -Gui ./descarga/ventana/MiOptimizadorWin11.exe
 
-      - name: Guardar el resultado de Windows 11
+      - name: Juntar el registro del programa
+        if: always()
+        shell: powershell
+        run: |
+          $registro = Join-Path $env:ProgramData 'MiOptimizadorWin11\optimizador_log.txt'
+          if (Test-Path $registro) { Copy-Item $registro tests/ }
+
+      - name: Guardar el resultado y las capturas de Windows 11
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -186,6 +203,7 @@ jobs:
           path: |
             tests/resultado.log
             tests/capturas/
+            tests/optimizador_log.txt
           if-no-files-found: warn
 
   publicar:

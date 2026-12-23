@@ -84,6 +84,12 @@ internal static class Program
                 case "O":
                     Opcionales.Menu(equipo);
                     break;
+                case "O3":
+                    Multimedia.Menu(equipo, reserva: true);
+                    break;
+                case "O4":
+                    Multimedia.Menu(equipo, reserva: false);
+                    break;
                 case "L":
                     LimpiezaProfunda.Menu(equipo);
                     break;
@@ -92,6 +98,11 @@ internal static class Program
                     break;
                 case "U":
                     Revision.Ejecutar(equipo);
+                    break;
+                case "A":
+                    Consola.Linea("  Mirando cómo está la seguridad de tu equipo, sin cambiar nada. " +
+                        "Puede tardar unos segundos...", ConsoleColor.DarkGray);
+                    Auditoria.Mostrar(Auditoria.Revisar());
                     break;
                 case "H":
                     Reversion.MenuDeshacerUno(equipo);
@@ -153,12 +164,15 @@ internal static class Program
         Consola.Opcion("M7", "Apps que se abren al encender el equipo");
         Consola.Seccion("Opcional (no está en los perfiles)");
         Consola.Opcion("O", "Ajustes de riesgo: SysMain y Prefetch");
+        Consola.Opcion("O3", "Multimedia: reserva de procesador (SystemResponsiveness)");
+        Consola.Opcion("O4", "Multimedia: límite de red (NetworkThrottlingIndex)");
         Consola.Opcion("L", "Limpieza profunda del disco");
         Consola.Opcion("P", "Solución de parpadeos (MPO)");
         Consola.Opcion("V", "Seguridad VBS e Integridad de memoria (información)");
         Consola.Seccion("Comprobar y deshacer");
         Consola.Opcion("C", "Medir antes y después");
         Consola.Opcion("U", "Ver si una actualización de Windows ha cambiado algo");
+        Consola.Opcion("A", "Auditoría de seguridad (solo lectura)");
         Consola.Opcion("H", "Deshacer un solo ajuste");
         Consola.Opcion("R", "Revertir todo al estado original");
         Consola.Opcion("T", "Volver a instalar una app quitada");

@@ -1,13 +1,15 @@
 ﻿<#
 .SYNOPSIS
-    Prueba completa de MiOptimizadorWin11-CLI.exe (la consola) en un Windows 11 de usar y tirar.
+    Prueba completa de MiOptimizadorWin11-CLI.exe (la consola), y con -Gui también de MiOptimizadorWin11.exe (la ventana),
+    en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
-    Recorre el menú, simula y aplica y revierte el perfil Seguro. Después prueba lo que no está en los perfiles: las apps de
-    inicio, SysMain y Prefetch, la revisión, deshacer un solo ajuste, la medición, la Tienda y la limpieza profunda. Al final
-    aplica y revierte el perfil Gaming contestando que sí a todo, también a quitar apps y a borrar temporales. Tras cada paso
-    mira cómo ha quedado Windows desde fuera, con PowerShell, sin fiarse de lo que diga el programa, y comprueba que lo
-    importante sigue funcionando.
+    Recorre el menú, simula, pasa la auditoría de seguridad (que solo mira) y aplica y revierte el perfil Seguro. Después
+    prueba lo que no está en los perfiles: las apps de inicio, SysMain y Prefetch, la revisión, deshacer un solo ajuste, la
+    medición, la Tienda, la limpieza profunda y los dos valores de Multimedia (O3 y O4). Al final aplica y revierte el perfil
+    Gaming contestando que sí a todo, también a quitar apps y a borrar temporales. Tras cada paso mira cómo ha quedado
+    Windows desde fuera, con PowerShell, sin fiarse de lo que diga el programa, y comprueba que lo importante sigue
+    funcionando.
 
     Cambia Windows de verdad, así que solo funciona dentro de una máquina virtual. Si es tuya, crea antes un punto de
     control en Hyper-V para poder volver atrás. Dentro de la máquina virtual, abre PowerShell como administrador y escribe:
@@ -17,10 +19,17 @@
     Con -Reiniciar, la máquina se reinicia con el perfil Gaming puesto, porque muchos ajustes no hacen efecto hasta entonces.
     Inicia sesión otra vez y la prueba sigue sola. No uses la máquina mientras dura: abre y cierra ventanas.
 
+    Con -Gui .\MiOptimizadorWin11.exe, al principio abre también la ventana en su modo de prueba (--autoprueba): recorre
+    sola sus páginas, guarda una captura de cada una en la carpeta capturas, junto a este archivo, y se cierra. No debe
+    cambiar nada.
+
     Todo queda escrito en resultado.log, junto a este archivo. Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
+    Son hasta 75 comprobaciones, 77 con -Gui; con -Reiniciar, hasta 78 y 80. Algunas dependen del equipo (la protección
+    UCPD, la seguridad de Windows entre las apps de inicio, la Tienda, una actualización esperando a reiniciar...).
 #>
 param(
-    [Parameter(Mandatory)] [string] $Exe,
+    [Parameter(Mandatory)] [string] $Exe, # La consola: MiOptimizadorWin11-CLI.exe
+    [string] $Gui, # La ventana: MiOptimizadorWin11.exe. Si se pone, también se prueba su modo de prueba (--autoprueba).
     [switch] $Reiniciar,
     [switch] $Seguir # Lo pone la propia prueba para continuar después del reinicio.
 )
@@ -35,6 +44,8 @@ catch { } # En una sesión remota no hay ventana.
 $datos = Join-Path $env:ProgramData 'MiOptimizadorWin11'
 $respaldo = Join-Path $datos 'backup_original.json'
 $aMedias = Join-Path $PSScriptRoot 'prueba-a-medias.xml'
+$capturas = Join-Path $PSScriptRoot 'capturas' # Donde deja la ventana sus capturas y su informe.
+$multimedia = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' # MMCSS: O3 y O4.
 $tareaParaSeguir = 'MiOptimizadorWin11 - seguir la prueba'
 $resumen = New-Object Collections.Generic.List[string]
 
@@ -52,6 +63,7 @@ if (-not $Seguir -and (Test-Path $respaldo)) {
     throw "Esta máquina no está limpia: ya existe $respaldo. Revierte antes con --revertir."
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).ProviderPath
+if ($Gui) { $Gui = (Resolve-Path -LiteralPath $Gui).ProviderPath }
 
 # ---------- Cómo está Windows ----------
 
@@ -85,7 +97,7 @@ function Leer-Windows {
     "$actual\BackgroundAccessApplications", "$actual\GameDVR", 'HKCU\System\GameConfigStore', 'HKCU\Software\Microsoft\GameBar',
     'HKCU\Software\Microsoft\DirectX\UserGpuPreferences', 'HKCU\Control Panel\Desktop', 'HKLM\SOFTWARE\Microsoft\Windows\Dwm',
     "$actual\Run", "$deTodos\Run", 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run',
-    "$control\Session Manager\Memory Management\PrefetchParameters",
+    "$control\Session Manager\Memory Management\PrefetchParameters", $multimedia,
     "$control\FileSystem", "$control\PriorityControl", "$control\Power\PowerThrottling", "$control\GraphicsDrivers" |
         ForEach-Object { Leer-Clave $foto $_ }
 
@@ -239,6 +251,34 @@ function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
     $codigo = $LASTEXITCODE
     $lineas | Out-Host
     [pscustomobject]@{ Codigo = $codigo; Texto = $lineas -join "`n" }
+}
+
+# La ventana no usa la consola: si se abriera con &, PowerShell no esperaría a que se cierre. Se abre con Start-Process y se
+# espera a que acabe sola, como mucho 9 minutos; si no, se cierra a la fuerza y cuenta como fallo. Sus capturas y su
+# informe quedan en la carpeta capturas, junto a este archivo.
+function Usar-Ventana {
+    Write-Host "`n########## $(Split-Path $Gui -Leaf) --autoprueba $capturas" -ForegroundColor Cyan
+    # Que no cuenten las capturas de una prueba anterior.
+    if (Test-Path -LiteralPath $capturas) { Remove-Item -LiteralPath $capturas -Recurse -Force }
+    New-Item -ItemType Directory -Force $capturas | Out-Null
+    try {
+        $proceso = Start-Process -FilePath $Gui -ArgumentList "--autoprueba `"$capturas`"" -PassThru
+    }
+    catch {
+        return [pscustomobject]@{ Codigo = "no se ha podido abrir: $($_.Exception.Message)"; Capturas = 0 }
+    }
+    $null = $proceso.Handle # Sin esto, al acabar no siempre se puede leer el código de salida.
+    $cerrada = $proceso.WaitForExit(540000) # 9 minutos
+    if (-not $cerrada) {
+        Stop-Process -Id $proceso.Id -Force -ErrorAction SilentlyContinue
+        $proceso.WaitForExit(20000) | Out-Null
+    }
+    $informe = Join-Path $capturas 'informe-autoprueba.txt'
+    if (Test-Path -LiteralPath $informe) { Get-Content -LiteralPath $informe -Encoding UTF8 | Out-Host }
+    else { Write-Host "La ventana no ha dejado su informe: $informe" }
+    $codigo = if ($cerrada) { $proceso.ExitCode } else { 'no se ha cerrado sola en 9 minutos' }
+    $fotos = @(Get-ChildItem -LiteralPath $capturas -Filter *.png -ErrorAction SilentlyContinue | Where-Object Length -gt 0).Count
+    [pscustomobject]@{ Codigo = $codigo; Capturas = $fotos }
 }
 
 # Devuelve lo que hace falta para revertirlo después, también si hay un reinicio por medio.
@@ -533,6 +573,89 @@ function Probar-LoDemas {
     Comprobar-Windows 'después de probar lo que no está en los perfiles'
 }
 
+# ---------- Multimedia (MMCSS): O3 y O4 ----------
+
+# Un DWORD tal como lo guarda Windows, sin signo: PowerShell lee 0xFFFFFFFF como el número -1, y aquí sale 4294967295.
+# $null si no existe. Si no es un DWORD, sale su tipo y su dato en texto, que no coincide con ningún número.
+function Leer-Dword([string] $Ruta, [string] $Nombre) {
+    $clave = Get-Item -LiteralPath "Registry::$Ruta" -ErrorAction SilentlyContinue
+    if (-not $clave -or $clave.GetValueNames() -notcontains $Nombre) { return $null }
+    $tipo = "$($clave.GetValueKind($Nombre))"
+    $dato = $clave.GetValue($Nombre, $null, 'DoNotExpandEnvironmentNames')
+    if ($tipo -ne 'DWord') { return "$tipo $dato" }
+    [BitConverter]::ToUInt32([BitConverter]::GetBytes([int32] $dato), 0)
+}
+
+# Como lo enseña el programa: a partir de 10, también en hexadecimal.
+function Describir-Dword($Valor) {
+    if ($null -eq $Valor) { 'no existe' }
+    elseif ($Valor -is [uint32] -and $Valor -gt 9) { '{0} (0x{0:X})' -f $Valor }
+    else { "$Valor" }
+}
+
+# O3 y O4 abren un submenú: [1] y [2] son los dos valores, [3] la configuración rápida y [0] volver. Después hay como mucho
+# cuatro preguntas: «¿Lo incluyo?» si la opción la tiene, «¿Aplico ahora…?» y, si no se puede crear el punto de
+# restauración, las dos de siempre. La S siguiente cierra la pausa, y las que sobren solo encienden y apagan la simulación
+# en el menú antes de salir.
+function Elegir-Multimedia([string] $Menu, [string] $Opcion) {
+    Usar-Programa -Teclas (@($Menu, $Opcion) + @('S') * 5 + @('0'))
+}
+
+# O4 quita el límite de red (0xFFFFFFFF) y O3 deja la reserva de procesador en 10. Cada valor se mira desde fuera; después
+# se comprueba que el programa los lee igual que Windows y que --revertir deja los dos como estaban. Empieza y acaba sin
+# respaldo.
+function Probar-Multimedia {
+    $red, $reserva = 'NetworkThrottlingIndex', 'SystemResponsiveness'
+    $antes = Leer-Windows
+    $redAntes = Leer-Dword $multimedia $red
+    $reservaAntes = Leer-Dword $multimedia $reserva
+    Write-Host "Multimedia al empezar: $red = $(Describir-Dword $redAntes), $reserva = $(Describir-Dword $reservaAntes)"
+
+    # Si ya está como se quiere, primero se pone el otro valor: así el programa escribe de verdad lo que se prueba.
+    if ($redAntes -eq [uint32]::MaxValue) { Elegir-Multimedia 'O4' '1' | Out-Null }
+    $salida = Elegir-Multimedia 'O4' '2'
+    $conRed = Leer-Windows
+    $leido = Leer-Dword $multimedia $red
+    $otros = @(Comparar-Fotos $antes $conRed | Where-Object { $_ -ne "registro:$multimedia|$red" })
+    Comprobar-Que "Multimedia, O4: $red queda en 4294967295 (0xFFFFFFFF) y no cambia nada más" (
+        $salida.Codigo -eq 0 -and $leido -eq [uint32]::MaxValue -and $otros.Count -eq 0 -and
+        $salida.Texto -match 'quedará: 4294967295 \(0xFFFFFFFF\)') (
+        "código $($salida.Codigo), leído desde fuera: $(Describir-Dword $leido)" +
+        $(if ($otros) { '; distinto: ' + (Explicar-Diferencias $otros $antes $conRed) }))
+
+    if ($reservaAntes -eq 10) { Elegir-Multimedia 'O3' '1' | Out-Null }
+    $salida = Elegir-Multimedia 'O3' '2'
+    $conLosDos = Leer-Windows
+    $leido = Leer-Dword $multimedia $reserva
+    $otros = @(Comparar-Fotos $conRed $conLosDos | Where-Object { $_ -ne "registro:$multimedia|$reserva" })
+    Comprobar-Que "Multimedia, O3: $reserva queda en 10 y no cambia nada más" (
+        $salida.Codigo -eq 0 -and $leido -eq 10 -and $otros.Count -eq 0 -and $salida.Texto -match 'quedará: 10 \(0x0?A\)') (
+        "código $($salida.Codigo), leído desde fuera: $(Describir-Dword $leido)" +
+        $(if ($otros) { '; distinto: ' + (Explicar-Diferencias $otros $conRed $conLosDos) }))
+
+    # Si el programa leyera el DWORD con signo, --revisar daría 0xFFFFFFFF por perdido y --estado enseñaría otro número.
+    $revisar = Usar-Programa '--revisar'
+    $estado = Usar-Programa '--estado'
+    $revisarBien = $revisar.Codigo -eq 0 -and $revisar.Texto -match 'Siguen como los dejaste: 2\.'
+    $estadoBien = $estado.Codigo -eq 0 -and $estado.Texto -match '4294967295 \(0xFFFFFFFF\)'
+    Comprobar-Que 'Multimedia: el programa lee los dos valores igual que Windows (--revisar y --estado)' (
+        $revisarBien -and $estadoBien) (
+        "--revisar: código $($revisar.Codigo)$(if (-not $revisarBien) { ', no dice que sigan los 2' }); " +
+        "--estado: código $($estado.Codigo)$(if (-not $estadoBien) { ', no enseña 4294967295 (0xFFFFFFFF)' })")
+
+    $revertir = Usar-Programa '--revertir'
+    $final = Leer-Windows
+    $diferencias = @(Comparar-Fotos $antes $final)
+    $redFinal = Leer-Dword $multimedia $red
+    $reservaFinal = Leer-Dword $multimedia $reserva
+    Comprobar-Que 'Multimedia: --revertir deja los dos valores exactamente como estaban, y sin respaldo' (
+        $revertir.Codigo -eq 0 -and "$redFinal" -eq "$redAntes" -and "$reservaFinal" -eq "$reservaAntes" -and
+        $diferencias.Count -eq 0 -and -not (Test-Path $respaldo)) (
+        "código $($revertir.Codigo); ${red}: antes $(Describir-Dword $redAntes), ahora $(Describir-Dword $redFinal); " +
+        "${reserva}: antes $(Describir-Dword $reservaAntes), ahora $(Describir-Dword $reservaFinal)" +
+        $(if ($diferencias) { '; distinto: ' + (Explicar-Diferencias $diferencias $antes $final) }))
+}
+
 Start-Transcript -Path (Join-Path $PSScriptRoot 'resultado.log') -Append:$Seguir | Out-Null
 trap { Write-Host "La prueba se ha parado por un error: $_ $($_.InvocationInfo.PositionMessage)" -ForegroundColor Red; break }
 
@@ -579,15 +702,18 @@ else {
 
     # ---------- 1. El menú, con la simulación encendida ----------
 
-    # S enciende la simulación. Después, cada opción con su Intro para continuar. Al quedarse sin teclas, el programa
-    # contesta que no a lo que pregunte y se cierra.
-    $menu = Usar-Programa -Teclas 'S', 'M1', '', 'V', '', 'P', '0', '', 'R', '', '2'
+    # S enciende la simulación. Después, cada opción con su Intro para continuar: P, O3 y O4 se cierran antes con 0 en su
+    # submenú, y A (la auditoría de seguridad) solo mira. Al quedarse sin teclas, el programa contesta que no a lo que
+    # pregunte y se cierra.
+    $menu = Usar-Programa -Teclas 'S', 'M1', '', 'V', '', 'P', '0', '', 'O3', '0', '', 'O4', '0', '', 'A', '', 'R', '', '2'
     $diferencias = @(Comparar-Fotos $antes (Leer-Windows))
     $partes = 'SE ABREN SOLAS AL ENCENDER', 'Seguridad del dispositivo', 'Solo OverlayTestMode = 5', 'No hay nada que revertir',
-        'PERFIL GAMING', 'pero no se ha escrito nada'
+        'PERFIL GAMING', 'pero no se ha escrito nada', 'SystemResponsiveness', 'NetworkThrottlingIndex'
     $faltan = @($partes | Where-Object { $menu.Texto -notmatch $_ })
-    Comprobar-Que 'El menú funciona de principio a fin' ($menu.Codigo -eq 0 -and $faltan.Count -eq 0) (
-        "código $($menu.Codigo)" + $(if ($faltan) { '; no aparece: ' + ($faltan -join ', ') }))
+    $desconocida = $menu.Texto -match 'No conozco esa opción' # Todas las teclas de arriba tienen que existir en el menú.
+    Comprobar-Que 'El menú funciona de principio a fin' ($menu.Codigo -eq 0 -and $faltan.Count -eq 0 -and -not $desconocida) (
+        "código $($menu.Codigo)" + $(if ($faltan) { '; no aparece: ' + ($faltan -join ', ') }) +
+        $(if ($desconocida) { '; alguna de las teclas no la conoce' }))
     Comprobar-Que 'El menú no cambia nada con la simulación encendida' ($diferencias.Count -eq 0) ($diferencias -join '; ')
 
     # ---------- 2. Simular ----------
@@ -600,6 +726,33 @@ else {
     Comprobar-Que '--simular no crea ni respaldo ni punto de restauración' (
         -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes)
 
+    # ---------- 2b. La auditoría de seguridad: solo mira ----------
+
+    $antesDeAuditar = Leer-Windows
+    $puntosAntes = @(Leer-Puntos).Count
+    $seguridad = Usar-Programa '--seguridad'
+    $despues = Leer-Windows
+    $diferencias = @(Comparar-Fotos $antesDeAuditar $despues)
+    Comprobar-Que '--seguridad termina bien' ($seguridad.Codigo -eq 0) "código $($seguridad.Codigo)"
+    Comprobar-Que '--seguridad no cambia nada, ni crea respaldo ni punto de restauración' (
+        $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
+        Explicar-Diferencias $diferencias $antesDeAuditar $despues)
+
+    # ---------- 2c. La ventana, sola (solo con -Gui) ----------
+
+    if ($Gui) {
+        $antesDeLaVentana = Leer-Windows
+        $puntosAntes = @(Leer-Puntos).Count
+        $ventana = Usar-Ventana
+        $despues = Leer-Windows
+        $diferencias = @(Comparar-Fotos $antesDeLaVentana $despues)
+        Comprobar-Que 'La ventana: --autoprueba recorre sus páginas, guarda al menos 7 capturas y termina bien' (
+            $ventana.Codigo -eq 0 -and $ventana.Capturas -ge 7) "código $($ventana.Codigo), capturas: $($ventana.Capturas)"
+        Comprobar-Que 'La ventana: --autoprueba no cambia nada, ni crea respaldo ni punto de restauración' (
+            $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
+            Explicar-Diferencias $diferencias $antesDeLaVentana $despues)
+    }
+
     # ---------- 3. Perfil Seguro ----------
 
     Revertir-Perfil (Aplicar-Perfil 'Seguro' -Opcion '--aplicar-seguro')
@@ -608,6 +761,10 @@ else {
 
     Crear-AppsDeInicio
     Probar-LoDemas
+
+    # ---------- 4b. Multimedia (MMCSS): O3 y O4 ----------
+
+    Probar-Multimedia
 
     # ---------- 5. Perfil Gaming, contestando que sí a todo ----------
 
