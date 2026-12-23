@@ -453,7 +453,7 @@ public sealed class PaginaAjustesModelo : Observable
                 // Recién sacados del catálogo y en su orden: solo los elegidos.
                 List<Ajuste> seleccion = Catalogo.Ajustes(equipo).Where(ajuste => titulos.Contains(ajuste.Titulo)).ToList();
                 return Motor.Preparar(NombreSeleccion, seleccion, [], equipo);
-            }, yaElegido: true);
+            });
         }
         catch (Exception error)
         {
@@ -472,7 +472,7 @@ public sealed class PaginaAjustesModelo : Observable
             {
                 Operacion operacion = Operaciones.Multimedia(indice);
                 return Motor.Preparar(operacion.Nombre, operacion.Ajustes, operacion.Acciones, equipo);
-            }, yaElegido: true);
+            });
         }
         catch (Exception error)
         {
@@ -490,7 +490,7 @@ public sealed class PaginaAjustesModelo : Observable
             {
                 Operacion operacion = Operaciones.MultimediaRapida();
                 return Motor.Preparar(operacion.Nombre, operacion.Ajustes, operacion.Acciones, equipo);
-            }, yaElegido: true);
+            });
         }
         catch (Exception error)
         {

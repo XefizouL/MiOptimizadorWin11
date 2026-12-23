@@ -471,7 +471,7 @@
                     Text="Revisando…" />
             </StackPanel>
         </WrapPanel>
-        <TextBlock Style="{StaticResource TextoSecundario}" Text="El informe no lleva contraseñas, ni el nombre del equipo ni el de tu cuenta: tu carpeta personal aparece como %USERPROFILE%. El .md (Markdown) es texto con títulos y listas; el .txt es texto normal, para el Bloc de notas." />
+        <TextBlock Style="{StaticResource TextoSecundario}" Text="El informe no lleva contraseñas, ni el nombre del equipo ni el de tu cuenta: tu carpeta personal aparece como %&#x2060;USERPROFILE&#x2060;%. El .md (Markdown) es texto con títulos y listas; el .txt es texto normal, para el Bloc de notas." />
 
         <!--  Los puntos, por áreas, en el mismo orden que la consola  -->
         <ItemsControl

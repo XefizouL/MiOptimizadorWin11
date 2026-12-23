@@ -156,8 +156,9 @@ public partial class VentanaOperacion : WpfUi.FluentWindow
     /// simulación está encendida; si no, cancela. Nunca aplica nada de verdad.
     /// </param>
     /// <param name="yaElegido">
-    /// true cuando la persona ya ha elegido cada cosa en su página (Ajustes, Limpieza, Extras): todo sale marcado, y lo que
-    /// la consola preguntaría se enseña como aviso. false (perfiles): lo que la consola pregunta sale sin marcar.
+    /// true cuando la persona ya ha elegido cada cosa en una página que le enseñó antes lo que pierde (Limpieza): todo sale
+    /// marcado y lo que la consola preguntaría se enseña como aviso. false (perfiles, Ajustes, Extras): lo que la consola
+    /// pregunta sale sin marcar, y se marca en la vista previa después de leer su aviso.
     /// </param>
     /// <returns>Como <see cref="MostrarAsync"/>; null también si la persona cancela en la vista previa.</returns>
     internal static Task<Resultado?> MostrarPlanAsync(Window duenio, string titulo, Func<Plan> preparar, bool automatico = false,

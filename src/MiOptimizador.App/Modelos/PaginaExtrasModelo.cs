@@ -307,7 +307,7 @@ public sealed class PaginaExtrasModelo : Observable
             {
                 Operacion operacion = Operaciones.ParpadeosMpo(indice);
                 return Motor.Preparar(operacion.Nombre, operacion.Ajustes, operacion.Acciones, equipo);
-            }, yaElegido: true);
+            });
         }
         catch (Exception error)
         {

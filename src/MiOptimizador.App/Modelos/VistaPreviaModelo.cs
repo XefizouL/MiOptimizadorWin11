@@ -63,7 +63,8 @@ public sealed class VistaPreviaModelo : Observable
         ResumenYaPuestos = yaPuestos > 0
             ? $"Ya estaban como los deja esta operación, y no se tocan: {Contar(yaPuestos, "cambio", "cambios")}."
             : "";
-        HayAvisos = _ajustes.Exists(ajuste => ajuste.HayPregunta) || _limpiezas.Exists(limpieza => limpieza.HayPregunta);
+        // Solo si algo con aviso empieza de verdad sin marcar: lo ya elegido en su página sale marcado.
+        HayAvisos = !yaElegido && (_ajustes.Exists(ajuste => ajuste.HayPregunta) || _limpiezas.Exists(limpieza => limpieza.HayPregunta));
         Recalcular();
     }
 
@@ -94,7 +95,7 @@ public sealed class VistaPreviaModelo : Observable
 
     public bool HayYaPuestos => ResumenYaPuestos.Length > 0;
 
-    /// <summary>Algún ajuste o limpieza trae un aviso, y por eso empieza sin marcar.</summary>
+    /// <summary>Algún ajuste o limpieza trae un aviso y por eso empieza sin marcar (nunca si ya se eligió en su página).</summary>
     public bool HayAvisos { get; }
 
     /// <summary>Qué hacer con las casillas, en una o dos frases.</summary>
