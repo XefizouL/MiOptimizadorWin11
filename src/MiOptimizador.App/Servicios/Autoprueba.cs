@@ -17,14 +17,17 @@ namespace MiOptimizadorWin11.Ventana.Servicios;
 /// <summary>
 /// La prueba automática de la ventana («MiOptimizadorWin11.exe --autoprueba carpeta»). Abre las siete páginas, espera a
 /// que cada una tenga sus datos y guarda una captura de cada una; repite Inicio con el tema claro; y hace el perfil Seguro
-/// en modo simulación, que nunca cambia nada. Al final escribe «informe-autoprueba.txt» y se cierra: código 0 si todo ha
-/// ido bien, 1 si algo ha fallado y 2 si se ha quedado colgada (lo corta un vigilante a los 7 minutos).
+/// en modo simulación, que nunca cambia nada: captura su vista previa y, después, lo que ha hecho la simulación. Al final
+/// escribe «informe-autoprueba.txt» y se cierra: código 0 si todo ha ido bien, 1 si algo ha fallado y 2 si se ha quedado
+/// colgada (lo corta un vigilante a los 7 minutos).
 /// Nunca enseña un aviso ni un diálogo, y nunca aplica nada.
 /// </summary>
 public static class Autoprueba
 {
     private const string NombreDelInforme = "informe-autoprueba.txt";
     private const string TituloDeLaOperacion = "PERFIL SEGURO RECOMENDADO";
+    private const string ArchivoVistaPrevia = "09-vista-previa.png";
+    private const string ArchivoOperacion = "10-operacion-simulada.png";
 
     /// <summary>
     /// El vigilante corta aquí. Deja sitio a los pasos lentos (las máquinas de pruebas con procesador ARM lo hacen todo
@@ -33,6 +36,8 @@ public static class Autoprueba
     private static readonly TimeSpan LimiteTotal = TimeSpan.FromSeconds(420);
     private static readonly TimeSpan EsperaPorPagina = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan EsperaVentanaOperacion = TimeSpan.FromSeconds(30);
+
+    /// <summary>Lo más que puede tardar la operación simulada entera: leer el equipo para la vista previa y simular.</summary>
     private static readonly TimeSpan EsperaOperacion = TimeSpan.FromSeconds(180);
     private static readonly TimeSpan Asentar = TimeSpan.FromMilliseconds(700);
 
@@ -175,48 +180,115 @@ public static class Autoprueba
         return archivo;
     }
 
-    /// <summary>El perfil Seguro de verdad, pero en simulación: el motor lo prepara todo y no escribe nada.</summary>
+    /// <summary>
+    /// El perfil Seguro de verdad, pero en simulación. El motor lee el equipo y la ventana enseña la vista previa, que se
+    /// captura; después la ventana pulsa «Simular» ella sola (solo lo hace con la simulación encendida) y el motor cuenta
+    /// lo que haría sin escribir nada, que también se captura. La simulación se enciende solo para este paso.
+    /// </summary>
     private static async Task<string> OperacionSimuladaAsync(VentanaPrincipal principal)
     {
-        Motor.Simulacion = true;
-        principal.Modelo.Refrescar();
-        if (!Motor.Simulacion) throw new InvalidOperationException("no se ha podido encender la simulación");
-
-        Equipo equipo = await MotorUi.EnColaAsync(() => Equipo.Analizar());
-
-        Task<Resultado?> operacion = VentanaOperacion.MostrarAsync(
-            principal,
-            TituloDeLaOperacion,
-            // Defensa extra: si por lo que sea la simulación estuviera apagada, no se ejecuta nada.
-            () => Motor.Simulacion
-                ? Motor.Ejecutar(TituloDeLaOperacion, Catalogo.DelPerfil(Perfil.Seguro, equipo), Catalogo.Limpiezas(equipo), equipo)
-                : throw new InvalidOperationException("La autoprueba solo puede hacer simulaciones."),
-            automatico: true);
-
-        VentanaOperacion ventana = await BuscarAsync<VentanaOperacion>(
-            () =>
-            {
-                if (operacion.IsCompleted) throw new InvalidOperationException("la ventana de la operación no se ha podido abrir");
-                return (VentanaOperacion.Abierta is { IsLoaded: true } abierta) ? abierta : null;
-            },
-            EsperaVentanaOperacion,
-            "la ventana de la operación no se ha abierto");
-
-        if (await Task.WhenAny(ventana.Terminada, Task.Delay(EsperaOperacion)) != ventana.Terminada)
+        bool simulacionAntes = Motor.Simulacion;
+        Task<Resultado?>? operacion = null;
+        VentanaOperacion? ventana = null;
+        try
         {
-            ventana.CerrarDesdeCodigo();
-            throw new TimeoutException(
-                FormattableString.Invariant($"la operación no ha terminado en {EsperaOperacion.TotalSeconds:0} segundos"));
+            Motor.Simulacion = true;
+            principal.Modelo.Refrescar();
+            if (!Motor.Simulacion) throw new InvalidOperationException("no se ha podido encender la simulación");
+
+            Equipo equipo = await DatosDelEquipo.ObtenerAsync();
+            var reloj = Stopwatch.StartNew();
+
+            Task<Resultado?> abierta = VentanaOperacion.MostrarPlanAsync(
+                principal,
+                TituloDeLaOperacion,
+                () =>
+                {
+                    // Defensa extra: si por lo que sea la simulación estuviera apagada, no se prepara nada.
+                    if (!Motor.Simulacion) throw new InvalidOperationException("La autoprueba solo puede hacer simulaciones.");
+                    var perfil = Operaciones.PerfilSeguro(equipo);
+                    return Motor.Preparar(perfil.Nombre, perfil.Ajustes, perfil.Acciones, equipo);
+                },
+                automatico: true);
+            operacion = abierta;
+
+            VentanaOperacion encontrada = await BuscarAsync<VentanaOperacion>(
+                () =>
+                {
+                    if (abierta.IsCompleted) throw new InvalidOperationException("la ventana de la operación no se ha podido abrir");
+                    return (VentanaOperacion.Abierta is { IsLoaded: true } enPantalla) ? enPantalla : null;
+                },
+                EsperaVentanaOperacion,
+                "la ventana de la operación no se ha abierto");
+            ventana = encontrada;
+
+            // Primera fase: la vista previa. La ventana no pulsa «Simular» hasta que tiene su captura (o pasa un rato).
+            if (!await AcabaATiempoAsync(encontrada.VistaPreviaLista, EsperaOperacion - reloj.Elapsed))
+            {
+                encontrada.CerrarDesdeCodigo();
+                throw new TimeoutException(
+                    FormattableString.Invariant($"la vista previa no ha salido en {EsperaOperacion.TotalSeconds:0} segundos"));
+            }
+            string vistaPrevia = "sin vista previa (no había nada que elegir)";
+            try
+            {
+                if (await encontrada.VistaPreviaLista)
+                {
+                    await AsentarAsync();
+                    Guardar(encontrada, ArchivoVistaPrevia);
+                    vistaPrevia = ArchivoVistaPrevia;
+                }
+            }
+            finally
+            {
+                encontrada.VistaPreviaCapturada();
+            }
+
+            // Segunda fase: la simulación.
+            if (!await AcabaATiempoAsync(encontrada.Terminada, EsperaOperacion - reloj.Elapsed))
+            {
+                encontrada.CerrarDesdeCodigo();
+                throw new TimeoutException(
+                    FormattableString.Invariant($"la operación no ha terminado en {EsperaOperacion.TotalSeconds:0} segundos"));
+            }
+            if (!ReferenceEquals(VentanaOperacion.Abierta, encontrada))
+            {
+                throw new InvalidOperationException("la ventana de la operación se ha cerrado sin hacer la simulación");
+            }
+
+            await AsentarAsync();
+            Guardar(encontrada, ArchivoOperacion);
+            encontrada.CerrarDesdeCodigo();
+
+            Resultado? resultado = await abierta;
+            if (resultado is null) throw new InvalidOperationException("la operación no ha terminado bien (mira el registro de actividad)");
+            if (resultado != Resultado.Correcto) throw new InvalidOperationException($"la operación ha terminado con «{resultado}»");
+            return $"{vistaPrevia} y {ArchivoOperacion}, resultado {resultado}";
         }
+        finally
+        {
+            // La simulación vuelve a como estaba, pero solo cuando la ventana ya no puede pedir nada más al motor: una
+            // operación que siguiera en marcha no debe encontrarla apagada.
+            bool sinNadaEnMarcha = ventana is not null
+                ? ventana.Terminada.IsCompleted
+                : operacion is null || operacion.IsCompleted;
+            if (sinNadaEnMarcha)
+            {
+                Motor.Simulacion = simulacionAntes;
+                principal.Modelo.Refrescar();
+            }
+            else
+            {
+                Bitacora.Escribir("Autoprueba: la operación simulada sigue en marcha, así que la simulación se queda encendida.");
+            }
+        }
+    }
 
-        await AsentarAsync();
-        Guardar(ventana, "09-operacion-simulada.png");
-        ventana.CerrarDesdeCodigo();
-
-        Resultado? resultado = await operacion;
-        if (resultado is null) throw new InvalidOperationException("la operación no ha terminado bien (mira el registro de actividad)");
-        if (resultado != Resultado.Correcto) throw new InvalidOperationException($"la operación ha terminado con «{resultado}»");
-        return $"09-operacion-simulada.png, resultado {resultado}";
+    /// <summary>Espera a que <paramref name="tarea"/> termine, como mucho <paramref name="limite"/>. true si ha terminado.</summary>
+    private static async Task<bool> AcabaATiempoAsync(Task tarea, TimeSpan limite)
+    {
+        if (!tarea.IsCompleted && limite > TimeSpan.Zero) await Task.WhenAny(tarea, Task.Delay(limite));
+        return tarea.IsCompleted;
     }
 
     /// <summary>Espera a que la ventana haya terminado de moverse y de dibujarse.</summary>

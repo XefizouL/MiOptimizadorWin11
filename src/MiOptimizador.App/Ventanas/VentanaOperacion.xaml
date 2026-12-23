@@ -2,18 +2,264 @@
     x:Class="MiOptimizadorWin11.Ventana.Ventanas.VentanaOperacion"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     Title="MiOptimizadorWin11"
-    Width="900"
-    Height="640"
-    MinWidth="640"
-    MinHeight="420"
+    Width="980"
+    Height="720"
+    MinWidth="760"
+    MinHeight="480"
     ExtendsContentIntoTitleBar="True"
     Foreground="{DynamicResource TextFillColorPrimaryBrush}"
     ShowInTaskbar="False"
     WindowCornerPreference="Round"
     WindowStartupLocation="CenterOwner">
-    <!--  La ventana donde el motor trabaja: lo que va haciendo, sus preguntas y el resultado.  -->
+    <!--
+        La ventana donde se cambia el equipo. Con MostrarPlanAsync tiene dos fases: primero la vista previa (qué se
+        cambiaría, con una casilla en cada cosa) y, solo si la persona pulsa «Aplicar», lo que va haciendo el motor, sus
+        preguntas y el resultado. Con MostrarAsync empieza directamente en la segunda fase.
+    -->
+
+    <ui:FluentWindow.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+
+        <!--  Cada cosa de la vista previa va en su propia tarjeta  -->
+        <Style x:Key="TarjetaVistaPrevia" TargetType="{x:Type Border}">
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Padding" Value="16,12,16,14" />
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+
+        <Style x:Key="EncabezadoVistaPrevia" TargetType="{x:Type TextBlock}">
+            <Setter Property="Margin" Value="0,20,0,8" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!--  Una línea de detalle con su viñeta, en gris  -->
+        <DataTemplate x:Key="PlantillaLineaDeDetalle">
+            <Grid Margin="0,0,0,3">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    Grid.Column="0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="•" />
+                <TextBlock
+                    Grid.Column="1"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="{Binding Mode=OneWay}" />
+            </Grid>
+        </DataTemplate>
+
+        <!--
+            Un ajuste: la casilla lleva el título (así también se puede pulsar sobre el texto), y debajo la explicación,
+            el aviso si lo tiene, qué ganas, qué pierdes y el detalle técnico.
+        -->
+        <DataTemplate x:Key="PlantillaAjuste" DataType="{x:Type modelos:VistaPreviaAjuste}">
+            <Border Style="{StaticResource TarjetaVistaPrevia}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <CheckBox
+                            Grid.Column="0"
+                            MinWidth="0"
+                            Padding="0,4,8,4"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.HelpText="{Binding Explicacion, Mode=OneWay}"
+                            AutomationProperties.Name="{Binding Titulo, Mode=OneWay}"
+                            IsChecked="{Binding Incluido, Mode=TwoWay}">
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="{Binding Titulo, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </CheckBox>
+                        <ContentControl
+                            Grid.Column="1"
+                            Margin="12,6,0,0"
+                            VerticalAlignment="Top"
+                            Background="{StaticResource PincelSemaforoInfoFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoInfo}"
+                            Content="Necesita reiniciar"
+                            Style="{StaticResource InsigniaBase}"
+                            ToolTip="No hace efecto hasta que reinicies el equipo o vuelvas a iniciar sesión."
+                            Visibility="{Binding Reinicio, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                    </Grid>
+
+                    <StackPanel Margin="28,2,0,0">
+                        <TextBlock Style="{StaticResource TextoSecundario}" Text="{Binding Explicacion, Mode=OneWay}" />
+
+                        <!--  Lo que la consola pregunta antes de incluirlo: aquí empieza sin marcar  -->
+                        <Grid Margin="0,10,0,0" Visibility="{Binding HayPregunta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Symbol="Warning16" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Ten en cuenta: " /><Run Text="{Binding Pregunta, Mode=OneWay}" /></TextBlock>
+                        </Grid>
+
+                        <Grid Margin="0,10,0,0" Visibility="{Binding HayGanas, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                                Symbol="CheckmarkCircle16" />
+                            <TextBlock
+                                Grid.Column="1"
+                                FontWeight="SemiBold"
+                                Text="Qué ganas" />
+                            <TextBlock
+                                Grid.Column="2"
+                                Text="{Binding Ganas, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </Grid>
+
+                        <Grid Margin="0,6,0,0" Visibility="{Binding HayPierdes, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="100" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Symbol="SubtractCircle16" />
+                            <TextBlock
+                                Grid.Column="1"
+                                FontWeight="SemiBold"
+                                Text="Qué pierdes" />
+                            <TextBlock
+                                Grid.Column="2"
+                                Text="{Binding Pierdes, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                        </Grid>
+
+                        <!--  Para quien quiera saber exactamente qué se toca  -->
+                        <Expander Margin="0,12,0,0" Header="{Binding TextoDetalle, Mode=OneWay}">
+                            <StackPanel>
+                                <ItemsControl Focusable="False" ItemsSource="{Binding Cambios, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type modelos:VistaPreviaCambio}">
+                                            <TextBlock
+                                                Margin="0,0,0,6"
+                                                Text="{Binding Texto, Mode=OneWay}"
+                                                TextWrapping="Wrap" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock
+                                    Margin="0,4,0,0"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Visibility="{Binding HayFuente, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}"><Run FontWeight="SemiBold" Text="Fuente: " /><Run Text="{Binding Fuente, Mode=OneWay}" /></TextBlock>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!--  Una limpieza: casilla, lo que haría (con los tamaños), el aviso si lo tiene y si no se puede deshacer  -->
+        <DataTemplate x:Key="PlantillaLimpieza" DataType="{x:Type modelos:VistaPreviaLimpieza}">
+            <Border Style="{StaticResource TarjetaVistaPrevia}">
+                <StackPanel>
+                    <CheckBox
+                        MinWidth="0"
+                        Padding="0,4,8,4"
+                        HorizontalAlignment="Stretch"
+                        AutomationProperties.Name="{Binding Titulo, Mode=OneWay}"
+                        IsChecked="{Binding Incluida, Mode=TwoWay}">
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Text="{Binding Titulo, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </CheckBox>
+
+                    <StackPanel Margin="28,2,0,0">
+                        <ItemsControl
+                            Focusable="False"
+                            ItemTemplate="{StaticResource PlantillaLineaDeDetalle}"
+                            ItemsSource="{Binding Detalle, Mode=OneWay}" />
+                        <Expander
+                            Margin="0,6,0,0"
+                            Header="{Binding TextoMasDetalle, Mode=OneWay}"
+                            Visibility="{Binding HayMasDetalle, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <ItemsControl
+                                Focusable="False"
+                                ItemTemplate="{StaticResource PlantillaLineaDeDetalle}"
+                                ItemsSource="{Binding MasDetalle, Mode=OneWay}" />
+                        </Expander>
+
+                        <Grid Margin="0,10,0,0" Visibility="{Binding HayPregunta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Symbol="Warning16" />
+                            <TextBlock
+                                Grid.Column="1"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                TextWrapping="Wrap"><Run FontWeight="SemiBold" Text="Ten en cuenta: " /><Run Text="{Binding Pregunta, Mode=OneWay}" /></TextBlock>
+                        </Grid>
+
+                        <Grid Margin="0,10,0,0" Visibility="{Binding SinVueltaAtras, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Symbol="Warning16" />
+                            <TextBlock
+                                Grid.Column="1"
+                                FontWeight="SemiBold"
+                                Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                Text="No se puede deshacer."
+                                TextWrapping="Wrap" />
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </ui:FluentWindow.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
@@ -34,7 +280,7 @@
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
-        <!--  Qué se está haciendo y si sigue en marcha  -->
+        <!--  Qué se está haciendo y en qué punto va  -->
         <Grid Grid.Row="1" Margin="24,8,24,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -63,21 +309,156 @@
                 IsIndeterminate="True" />
         </Grid>
 
-        <!--  Lo que escribe el motor, línea a línea  -->
-        <Border
-            Grid.Row="2"
-            Margin="24,0,24,12"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="8">
-            <ScrollViewer
-                x:Name="Desplazador"
-                HorizontalScrollBarVisibility="Disabled"
-                VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="Registro" Margin="16,12,16,12" />
-            </ScrollViewer>
-        </Border>
+        <!--  El centro cambia según la fase: leyendo el equipo, la vista previa o lo que va haciendo el motor  -->
+        <Grid Grid.Row="2">
+            <StackPanel
+                x:Name="PanelLeyendo"
+                Margin="24"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Visibility="Collapsed">
+                <ui:ProgressRing
+                    Width="48"
+                    Height="48"
+                    HorizontalAlignment="Center"
+                    IsIndeterminate="True" />
+                <TextBlock
+                    Margin="0,16,0,0"
+                    HorizontalAlignment="Center"
+                    FontSize="16"
+                    FontWeight="SemiBold"
+                    Text="Leyendo cómo está ahora tu equipo…"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Puede tardar unos segundos. Todavía no se cambia nada."
+                    TextAlignment="Center" />
+            </StackPanel>
+
+            <Grid x:Name="PanelVistaPrevia" Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!--  Estos avisos se quedan a la vista aunque se baje por la lista  -->
+                <StackPanel Grid.Row="0" Margin="24,0,24,0">
+                    <ui:InfoBar
+                        Title="Simulación encendida:"
+                        Margin="0,0,0,12"
+                        IsClosable="False"
+                        IsOpen="{Binding Simulacion, Mode=OneWay}"
+                        Message="verás lo que haría el programa, pero no se cambiará nada en tu equipo."
+                        Severity="Warning" />
+                    <ui:InfoBar
+                        Title="{Binding TituloMotivo, Mode=OneWay}"
+                        Margin="0,0,0,12"
+                        IsClosable="False"
+                        IsOpen="{Binding HayMotivo, Mode=OneWay}"
+                        Message="{Binding MensajeMotivo, Mode=OneWay}"
+                        Severity="{Binding GravedadMotivo, Mode=OneWay}" />
+                </StackPanel>
+
+                <ScrollViewer
+                    x:Name="DesplazadorVistaPrevia"
+                    Grid.Row="1"
+                    Focusable="False"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="24,0,24,16">
+                        <!--  Resumen: cuánto hay por hacer y cuánto ya estaba hecho  -->
+                        <Border Style="{StaticResource TarjetaVistaPrevia}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Grid.Column="0"
+                                    Margin="0,2,14,0"
+                                    VerticalAlignment="Top"
+                                    FontSize="24"
+                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                    Symbol="TaskListLtr24" />
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock
+                                        FontSize="16"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding Resumen, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Margin="0,4,0,0"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="{Binding ResumenYaPuestos, Mode=OneWay}"
+                                        Visibility="{Binding HayYaPuestos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                    <TextBlock
+                                        Margin="0,4,0,0"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="{Binding Indicaciones, Mode=OneWay}" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <!--  Los ajustes, agrupados por módulo como en la vista previa de la consola  -->
+                        <ItemsControl Focusable="False" ItemsSource="{Binding Grupos, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type modelos:VistaPreviaGrupo}">
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource EncabezadoVistaPrevia}" Text="{Binding Nombre, Mode=OneWay}" />
+                                        <ItemsControl
+                                            Focusable="False"
+                                            ItemTemplate="{StaticResource PlantillaAjuste}"
+                                            ItemsSource="{Binding Ajustes, Mode=OneWay}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <StackPanel Visibility="{Binding HayLimpiezas, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <TextBlock Style="{StaticResource EncabezadoVistaPrevia}" Text="Limpiezas" />
+                            <TextBlock
+                                Margin="0,-4,0,8"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Se hacen una sola vez: «Revertir todo (R)» no las deshace." />
+                            <ItemsControl
+                                Focusable="False"
+                                ItemTemplate="{StaticResource PlantillaLimpieza}"
+                                ItemsSource="{Binding Limpiezas, Mode=OneWay}" />
+                        </StackPanel>
+
+                        <!--  Lo que no se toca y por qué, en gris y recogido  -->
+                        <Expander
+                            Margin="0,16,0,0"
+                            Header="{Binding TituloNotas, Mode=OneWay}"
+                            Visibility="{Binding HayNotas, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <ItemsControl
+                                Focusable="False"
+                                ItemTemplate="{StaticResource PlantillaLineaDeDetalle}"
+                                ItemsSource="{Binding Notas, Mode=OneWay}" />
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+
+            <!--  Lo que escribe el motor, línea a línea  -->
+            <Border
+                x:Name="MarcoRegistro"
+                Margin="24,0,24,12"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <ScrollViewer
+                    x:Name="Desplazador"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="Registro" Margin="16,12,16,12" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
 
         <!--  Las preguntas del motor se contestan aquí mismo, nunca en otra ventana  -->
         <StackPanel Grid.Row="3" Margin="24,0,24,0">
@@ -141,27 +522,67 @@
             </Border>
         </StackPanel>
 
-        <!--  Cómo ha terminado y el botón de cerrar, que solo se puede pulsar al final  -->
+        <!--  Abajo: en la vista previa, el total y los botones; con el motor trabajando, el resultado y «Cerrar»  -->
         <Grid Grid.Row="4" Margin="24,0,24,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <ui:InfoBar
-                x:Name="BarraResultado"
-                Grid.Column="0"
-                VerticalAlignment="Center"
-                IsClosable="False" />
-            <ui:Button
-                x:Name="BotonCerrar"
-                Grid.Column="1"
-                MinWidth="110"
-                Margin="16,0,0,0"
-                VerticalAlignment="Center"
-                Appearance="Primary"
-                Click="AlPulsarCerrar"
-                Content="Cerrar"
-                IsEnabled="False" />
+            <Grid x:Name="BarraVistaPrevia" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{Binding TextoTotal, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoAvisoTotal, Mode=OneWay}"
+                        Visibility="{Binding HayAvisoTotal, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                </StackPanel>
+                <ui:Button
+                    x:Name="BotonAplicar"
+                    Grid.Column="1"
+                    MinWidth="130"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Appearance="Primary"
+                    Click="AlPulsarAplicar"
+                    Content="{Binding TextoBotonPrincipal, Mode=OneWay}"
+                    IsEnabled="{Binding PuedeAplicar, Mode=OneWay}" />
+                <ui:Button
+                    x:Name="BotonCancelar"
+                    Grid.Column="2"
+                    MinWidth="110"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Click="AlPulsarCancelar"
+                    Content="Cancelar"
+                    ToolTip="Cierra la ventana sin cambiar nada." />
+            </Grid>
+
+            <Grid x:Name="BarraFinal">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:InfoBar
+                    x:Name="BarraResultado"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    IsClosable="False" />
+                <ui:Button
+                    x:Name="BotonCerrar"
+                    Grid.Column="1"
+                    MinWidth="110"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Appearance="Primary"
+                    Click="AlPulsarCerrar"
+                    Content="Cerrar"
+                    IsEnabled="False" />
+            </Grid>
         </Grid>
     </Grid>
 </ui:FluentWindow>

@@ -25,8 +25,9 @@ internal enum TipoLinea
 /// que la persona contesta en la propia ventana (nunca en una ventana aparte).
 /// </summary>
 /// <remarks>
-/// Punto de ampliación: la fase de vista previa (<c>VentanaOperacion.MostrarPlanAsync</c>, que añadirá otro paquete de
-/// trabajo) no pasa por aquí; esta pantalla solo se usa mientras se ejecuta una operación.
+/// Solo se usa en la segunda fase de la ventana de operación, cuando el motor hace los cambios. La primera fase, la
+/// vista previa de <c>VentanaOperacion.MostrarPlanAsync</c>, no pasa por aquí: el motor lee el equipo con la pantalla
+/// silenciosa de <c>MotorUi</c> y la ventana enseña el plan con sus propias casillas.
 /// </remarks>
 internal sealed class PantallaVentana : IPantalla
 {
