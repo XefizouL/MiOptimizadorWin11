@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Prueba completa de MiOptimizadorWin11.exe en un Windows 11 de usar y tirar.
+    Prueba completa de MiOptimizadorWin11-CLI.exe (la consola) en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
     Recorre el menú, simula y aplica y revierte el perfil Seguro. Después prueba lo que no está en los perfiles: las apps de
@@ -12,7 +12,7 @@
     Cambia Windows de verdad, así que solo funciona dentro de una máquina virtual. Si es tuya, crea antes un punto de
     control en Hyper-V para poder volver atrás. Dentro de la máquina virtual, abre PowerShell como administrador y escribe:
 
-        powershell -ExecutionPolicy Bypass -File .\ProbarEnWindows11.ps1 -Exe .\MiOptimizadorWin11.exe -Reiniciar
+        powershell -ExecutionPolicy Bypass -File .\ProbarEnWindows11.ps1 -Exe .\MiOptimizadorWin11-CLI.exe -Reiniciar
 
     Con -Reiniciar, la máquina se reinicia con el perfil Gaming puesto, porque muchos ajustes no hacen efecto hasta entonces.
     Inicia sesión otra vez y la prueba sigue sola. No uses la máquina mientras dura: abre y cierra ventanas.
@@ -234,7 +234,7 @@ function Comprobar-Windows([string] $Cuando) {
 
 # Sin opción se abre el menú, y las teclas son lo que escribiría una persona.
 function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
-    Write-Host "`n########## MiOptimizadorWin11.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
+    Write-Host "`n########## MiOptimizadorWin11-CLI.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
     $lineas = if ($Opcion) { $Teclas | & $Exe $Opcion } else { $Teclas | & $Exe }
     $codigo = $LASTEXITCODE
     $lineas | Out-Host

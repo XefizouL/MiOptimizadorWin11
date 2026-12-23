@@ -1,7 +1,7 @@
 name: Compilar MiOptimizadorWin11
 
-# Para publicar una versión nueva: cambia <Version> en MiOptimizadorWin11.csproj y sube una etiqueta con ese número
-# (por ejemplo v1.0.1), o lanza este workflow a mano desde la pestaña Actions.
+# Para publicar una versión nueva: cambia <Version> en Directory.Build.props y sube una etiqueta con ese número
+# (por ejemplo v2.0.0). Lanzarlo a mano desde la pestaña Actions compila y prueba, pero no publica nada.
 on:
   push:
     branches: [main, master]
@@ -12,37 +12,71 @@ on:
 permissions:
   contents: read
 
+# Si llega otro cambio a la misma pull request, la prueba anterior ya no sirve y se cancela.
+# En main y en las etiquetas no se cancela nada a medias.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
 jobs:
   compilar:
     # Ojo: windows-latest es Windows Server, no Windows 11. Aquí, lo que solo existe en Windows 11 se prueba simulado.
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Descargar el código
         uses: actions/checkout@v7
 
+      # La versión exacta la fija global.json (.NET 10).
       - name: Preparar .NET 10
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
+      - name: Compilar los cuatro proyectos
+        run: dotnet build MiOptimizadorWin11.slnx -c Release
+
       # Casi todas usan un Windows 11 simulado en memoria. Las de «PruebasEnMaquinaReal» aplican los ajustes en esta
       # máquina desechable, los revierten y comprueban que todo queda igual. Si algo falla, no hay .exe.
       - name: Pasar las pruebas automáticas
-        run: dotnet test Pruebas -c Release --logger "console;verbosity=normal"
+        run: dotnet test tests/MiOptimizador.Pruebas/MiOptimizador.Pruebas.csproj -c Release --no-build --logger "console;verbosity=normal" --logger "trx;LogFileName=pruebas.trx" --results-directory TestResults
 
-      - name: Compilar un único .exe portable
-        run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o ./publish
-
-      - name: Probar el .exe solo, en una carpeta vacía
+      - name: Comprobar que no se ha perdido ninguna prueba
         run: |
-          $archivos = @(Get-ChildItem ./publish)
-          if ($archivos.Count -ne 1) { throw "Debería salir un solo archivo y han salido: $($archivos.Name -join ', ')" }
+          $informe = [xml](Get-Content TestResults/pruebas.trx -Raw)
+          $total = [int]$informe.TestRun.ResultSummary.Counters.total
+          $minimo = 97 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
+          if ($total -lt $minimo) { throw "Se han pasado $total pruebas y deberían ser al menos $minimo" }
+          Write-Host "Pruebas pasadas: $total"
 
+      - name: Compilar la ventana y la consola, cada una en un solo .exe portable
+        run: |
+          dotnet publish src/MiOptimizador.App/MiOptimizador.App.csproj -c Release -o publicado/ventana
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido compilar la ventana' }
+          dotnet publish src/MiOptimizador.Cli/MiOptimizador.Cli.csproj -c Release -o publicado/cli
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido compilar la consola' }
+          foreach ($carpeta in 'publicado/ventana', 'publicado/cli') {
+            $archivos = @(Get-ChildItem $carpeta)
+            if ($archivos.Count -ne 1) { throw "En $carpeta debería salir un solo archivo y han salido: $($archivos.Name -join ', ')" }
+            Write-Host ("{0}: {1:N1} MB" -f $archivos[0].Name, ($archivos[0].Length / 1MB))
+          }
+          # Las dos versiones salen de Directory.Build.props. Si no coinciden, mejor saberlo ahora que al subir la etiqueta.
+          $versiones = @('publicado/ventana/MiOptimizadorWin11.exe', 'publicado/cli/MiOptimizadorWin11-CLI.exe' |
+            ForEach-Object { (Get-Item $_).VersionInfo.ProductVersion.Split('+')[0] })
+          if ($versiones[0] -ne $versiones[1]) { throw "La ventana dice ser $($versiones[0]) y la consola $($versiones[1])" }
+          Write-Host "Versión de los dos programas: $($versiones[0])"
+
+      - name: Probar la consola sola, en una carpeta vacía
+        run: |
           $carpeta = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'descarga')
-          Copy-Item ./publish/MiOptimizadorWin11.exe $carpeta
-          $exe = Join-Path $carpeta 'MiOptimizadorWin11.exe'
+          Copy-Item publicado/cli/MiOptimizadorWin11-CLI.exe $carpeta
+          $exe = Join-Path $carpeta 'MiOptimizadorWin11-CLI.exe'
+          $respaldo = Join-Path $env:ProgramData 'MiOptimizadorWin11\backup_original.json'
 
           & $exe --estado
           if ($LASTEXITCODE -ne 0) { throw "--estado ha terminado con el código $LASTEXITCODE" }
@@ -50,50 +84,130 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "--simular ha terminado con el código $LASTEXITCODE" }
           & $exe --aplicar-seguro
           if ($LASTEXITCODE -ne 1) { throw "Esto no es Windows 11: debería negarse y ha terminado con el código $LASTEXITCODE" }
-          if (Test-Path "$env:ProgramData/MiOptimizadorWin11/backup_original.json") { throw 'Ha guardado un respaldo sin cambiar nada' }
+          if (Test-Path $respaldo) { throw 'Ha guardado un respaldo sin cambiar nada' }
           exit 0
 
-      - name: Guardar el .exe para descargarlo
+      - name: Guardar la ventana para descargarla
         uses: actions/upload-artifact@v7
         with:
           name: MiOptimizadorWin11
-          path: ./publish/MiOptimizadorWin11.exe
+          path: publicado/ventana/MiOptimizadorWin11.exe
           if-no-files-found: error
 
-  probar-en-windows-11:
-    # Un Windows 11 de verdad que GitHub destruye al terminar. Su procesador es ARM: Windows traduce el .exe sobre la marcha.
+      - name: Guardar la consola para descargarla
+        uses: actions/upload-artifact@v7
+        with:
+          name: MiOptimizadorWin11-CLI
+          path: publicado/cli/MiOptimizadorWin11-CLI.exe
+          if-no-files-found: error
+
+      - name: Guardar el informe de las pruebas automáticas
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: informe-pruebas
+          path: TestResults
+          if-no-files-found: ignore
+
+  probar-ventana:
+    # La ventana se abre sola, recorre las siete secciones, hace una simulación y guarda capturas. No cambia nada.
     needs: compilar
-    runs-on: windows-11-arm
-    timeout-minutes: 45
+    runs-on: windows-latest
+    timeout-minutes: 15
 
     steps:
-      - name: Descargar el código
-        uses: actions/checkout@v7
-
-      - name: Descargar el .exe recién compilado
+      - name: Descargar la ventana recién compilada
         uses: actions/download-artifact@v8
         with:
           name: MiOptimizadorWin11
           path: descarga
 
+      - name: Abrir la ventana en modo de prueba (--autoprueba)
+        run: |
+          $exe = (Resolve-Path descarga/MiOptimizadorWin11.exe).Path
+          $capturas = Join-Path $env:RUNNER_TEMP 'capturas-windows-server'
+          $respaldo = Join-Path $env:ProgramData 'MiOptimizadorWin11\backup_original.json'
+          New-Item -ItemType Directory -Force $capturas | Out-Null
+
+          # Es una ventana: si se abre con &, PowerShell no espera a que se cierre.
+          $proceso = Start-Process -FilePath $exe -ArgumentList "--autoprueba `"$capturas`"" -PassThru
+          $null = $proceso.Handle # Para poder leer el código de salida al terminar.
+          if (-not $proceso.WaitForExit(540000)) {
+            Stop-Process -Id $proceso.Id -Force
+            throw 'La ventana no se ha cerrado sola en 9 minutos: ¿se ha quedado esperando una respuesta?'
+          }
+          Get-Content (Join-Path $capturas 'informe-autoprueba.txt') -Encoding UTF8 -ErrorAction SilentlyContinue
+          if ($proceso.ExitCode -ne 0) { throw "--autoprueba ha terminado con el código $($proceso.ExitCode)" }
+          $fotos = @(Get-ChildItem $capturas -Filter *.png | Where-Object Length -gt 0)
+          if ($fotos.Count -lt 7) { throw "La ventana debería guardar al menos 7 capturas y ha guardado $($fotos.Count)" }
+          if (Test-Path $respaldo) { throw 'La ventana ha guardado un respaldo sin cambiar nada' }
+
+      - name: Juntar las capturas y el registro del programa
+        if: always()
+        run: |
+          $capturas = Join-Path $env:RUNNER_TEMP 'capturas-windows-server'
+          New-Item -ItemType Directory -Force $capturas | Out-Null
+          $registro = Join-Path $env:ProgramData 'MiOptimizadorWin11\optimizador_log.txt'
+          if (Test-Path $registro) { Copy-Item $registro $capturas }
+
+      - name: Guardar las capturas de la ventana en Windows Server
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas-windows-server
+          path: ${{ runner.temp }}/capturas-windows-server
+          if-no-files-found: warn
+
+  probar-en-windows-11:
+    # Un Windows 11 de verdad que GitHub destruye al terminar. Su procesador es ARM: Windows traduce los .exe sobre la marcha.
+    needs: compilar
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Descargar la consola recién compilada
+        uses: actions/download-artifact@v8
+        with:
+          name: MiOptimizadorWin11-CLI
+          path: descarga/cli
+
       - name: Probar el menú, los perfiles, lo opcional y la vuelta atrás
         shell: powershell
-        run: ./Pruebas/ProbarEnWindows11.ps1 -Exe ./descarga/MiOptimizadorWin11.exe
+        run: ./tests/ProbarEnWindows11.ps1 -Exe ./descarga/cli/MiOptimizadorWin11-CLI.exe
+
+      - name: Guardar el resultado de Windows 11
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: prueba-windows-11
+          path: |
+            tests/resultado.log
+            tests/capturas/
+          if-no-files-found: warn
 
   publicar:
-    # Solo con una etiqueta v* o a mano, y solo si todo lo anterior ha salido bien.
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    needs: [compilar, probar-en-windows-11]
+    # Solo al subir una etiqueta v*, y solo si todo lo anterior ha salido bien. Lanzado a mano no publica nada.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [compilar, probar-ventana, probar-en-windows-11]
     runs-on: windows-latest
     timeout-minutes: 10
     permissions:
       contents: write # Hace falta para crear la Release.
 
     steps:
-      - name: Recoger el mismo .exe que ha pasado las pruebas
+      - name: Recoger la ventana que ha pasado las pruebas
         uses: actions/download-artifact@v8
         with:
           name: MiOptimizadorWin11
+          path: descarga
+
+      - name: Recoger la consola que ha pasado las pruebas
+        uses: actions/download-artifact@v8
+        with:
+          name: MiOptimizadorWin11-CLI
           path: descarga
 
       - name: Publicar la Release
@@ -102,21 +216,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $exe = 'MiOptimizadorWin11.exe'
-          $version = 'v' + (Get-Item $exe).VersionInfo.ProductVersion.Split('+')[0]
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $version) {
-            throw "La etiqueta es $env:GITHUB_REF_NAME, pero el programa dice ser $version. Cambia <Version> en el .csproj."
+          $exes = 'MiOptimizadorWin11.exe', 'MiOptimizadorWin11-CLI.exe'
+          $hay = @(Get-ChildItem -File | ForEach-Object Name)
+          if ($hay.Count -ne 2 -or @($exes | Where-Object { $hay -notcontains $_ }).Count) {
+            throw "Deberían estar justo $($exes -join ' y '), y hay: $($hay -join ', ')"
           }
-          $huella = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$huella  $exe`n" | Set-Content "$exe.sha256" -NoNewline
+
+          # La etiqueta tiene que coincidir con la versión de los dos programas (lo que va antes del + en ProductVersion).
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Solo se publica desde una etiqueta v*.' }
+          $version = $env:GITHUB_REF_NAME
+          foreach ($exe in $exes) {
+            $suya = 'v' + (Get-Item $exe).VersionInfo.ProductVersion.Split('+')[0]
+            if ($suya -ne $version) { throw "La etiqueta es $version, pero $exe dice ser $suya. Cambia <Version> en Directory.Build.props." }
+          }
+
+          # Formato de sha256sum: la huella en minúsculas, dos espacios, el nombre del archivo y un salto de línea (LF).
+          $huellas = @{}
+          foreach ($exe in $exes) {
+            $huellas[$exe] = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText((Join-Path (Get-Location) "$exe.sha256"), "$($huellas[$exe])  $exe`n")
+          }
 
           $repo = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
           $notas = @"
-          Descarga **$exe** y ábrelo. No se instala, funciona en cualquier PC con Windows 11 y no hace falta cuenta de GitHub.
+          Descarga **MiOptimizadorWin11.exe** y ábrelo: es el programa con ventana. No se instala, funciona en cualquier PC con Windows 11 y no hace falta cuenta de GitHub.
 
-          - ¿Windows avisa o lo bloquea? Es porque no lleva firma digital: [qué hacer]($repo#si-windows-avisa-o-lo-bloquea).
-          - La primera vez, pulsa ``S`` para encender la simulación: verás lo que haría, sin cambiar nada.
-          - GitHub lo ha compilado y probado en un Windows 11 de verdad: [ver las pruebas]($repo/actions/runs/$env:GITHUB_RUN_ID).
-          - SHA-256: ``$huella`` ([cómo comprobarlo]($repo#comprobar-la-descarga)).
+          **MiOptimizadorWin11-CLI.exe** es lo mismo sin ventana: el menú de texto de siempre y órdenes como ``--estado`` o ``--revisar``, para scripts y tareas programadas. Para usar la ventana no hace falta.
+
+          - ¿Windows avisa o lo bloquea? Es porque no llevan firma digital: [qué hacer]($repo#si-windows-avisa-o-lo-bloquea).
+          - La primera vez, enciende la simulación: verás lo que haría, sin cambiar nada.
+          - GitHub los ha compilado y probado en un Windows 11 de verdad: [ver las pruebas]($repo/actions/runs/$env:GITHUB_RUN_ID).
+          - SHA-256 de MiOptimizadorWin11.exe: ``$($huellas['MiOptimizadorWin11.exe'])``
+          - SHA-256 de MiOptimizadorWin11-CLI.exe: ``$($huellas['MiOptimizadorWin11-CLI.exe'])`` ([cómo comprobarlo]($repo#comprobar-la-descarga))
           "@
-          gh release create $version $exe "$exe.sha256" --target $env:GITHUB_SHA --title "MiOptimizadorWin11 $version" --notes $notas
+          gh release create $version $exes[0] "$($exes[0]).sha256" $exes[1] "$($exes[1]).sha256" --target $env:GITHUB_SHA --title "MiOptimizadorWin11 $version" --notes $notas
+          if ($LASTEXITCODE -ne 0) { throw 'No se ha podido crear la Release' }

@@ -25,3 +25,8 @@ tmp/
 temp/
 Thumbs.db
 desktop.ini
+
+# Lo que deja la prueba de Windows 11 y la publicación local
+publicado/
+tests/capturas/
+tests/prueba-a-medias.xml

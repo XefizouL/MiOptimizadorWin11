@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- El motor: todo lo que sabe hacer el programa. Lo usan la ventana, la consola y las pruebas. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>MiOptimizadorWin11</RootNamespace>
+    <AssemblyName>MiOptimizador.Nucleo</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Para leer el estado de seguridad (WMI). Es de Microsoft, con licencia MIT, y no trae piezas nativas. -->
+    <PackageReference Include="System.Management" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Todo el motor es internal. Los nombres tienen que coincidir exactamente con el AssemblyName de cada proyecto. -->
+    <InternalsVisibleTo Include="MiOptimizadorWin11" />
+    <InternalsVisibleTo Include="MiOptimizadorWin11-CLI" />
+    <InternalsVisibleTo Include="MiOptimizador.Pruebas" />
+  </ItemGroup>
+
+</Project>

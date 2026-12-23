@@ -60,7 +60,7 @@ internal static class LineaDeComandos
         Consola.Linea("  --revertir          Devuelve todo al estado original");
         Consola.Linea();
         Consola.Parrafo("--revisar espera tu respuesta. Para usarla en un script sin que pregunte: " +
-            "cmd /c \"MiOptimizadorWin11.exe --revisar < NUL\"");
+            "cmd /c \"MiOptimizadorWin11-CLI.exe --revisar < NUL\"");
         Consola.Parrafo("--aplicar-seguro crea antes un punto de restauración. Si la Protección del sistema está apagada, la " +
             "enciende; si aun así no se puede crear, no cambia nada.");
         Consola.Parrafo("Código de salida: 0 = todo bien, 1 = no se ha hecho, 2 = opción desconocida, 3 = hecho, pero algo no " +

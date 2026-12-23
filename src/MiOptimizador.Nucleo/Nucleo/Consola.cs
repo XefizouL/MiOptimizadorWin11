@@ -1,150 +1,84 @@
-using System.Text;
-
 namespace MiOptimizadorWin11.Nucleo;
 
-/// <summary>Todo lo que se escribe y se pregunta en la ventana (la consola).</summary>
+/// <summary>
+/// Todo lo que se escribe y se pregunta. Por defecto va a la consola; la ventana pone su propia pantalla para cada
+/// operación, así lo que se enseña y se pregunta es lo mismo en los dos programas.
+/// </summary>
 internal static class Consola
 {
+    private static readonly AsyncLocal<IPantalla?> Local = new();
+    private static IPantalla _general = new PantallaConsola();
+
     /// <summary>true en la línea de comandos: no hay nadie delante, así que no se espera ninguna tecla.</summary>
     public static bool Desatendida { get; set; }
 
-    private static int Ancho
+    /// <summary>Quién enseña y pregunta en este momento. Por defecto, la consola.</summary>
+    public static IPantalla Pantalla
     {
-        get
-        {
-            try
-            {
-                return Math.Clamp(Console.WindowWidth - 2, 60, 110);
-            }
-            catch (IOException)
-            {
-                return 100; // La salida va a un archivo: no hay ventana que medir.
-            }
-        }
+        get => Local.Value ?? _general;
+        set => _general = value;
     }
 
-    public static void Preparar()
+    /// <summary>
+    /// Usa esa pantalla solo en el trabajo actual (también dentro de Task.Run y await) hasta cerrar el using.
+    /// Así dos trabajos a la vez en la ventana no mezclan lo que escriben.
+    /// </summary>
+    public static IDisposable Usar(IPantalla pantalla)
     {
-        try
-        {
-            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-            Console.Title = "MiOptimizadorWin11";
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // Solo afecta al título o a los acentos.
-        }
+        IPantalla? anterior = Local.Value;
+        Local.Value = pantalla;
+        return new Devolver(anterior);
     }
 
-    public static void Escribir(string texto, ConsoleColor? color = null)
-    {
-        if (color is ConsoleColor elegido) Console.ForegroundColor = elegido;
-        Console.Write(QuitarCaracteresDeControl(texto));
-        if (color is not null) Console.ResetColor();
-    }
+    /// <summary>Acentos y título de la ventana de la consola.</summary>
+    public static void Preparar() => PantallaConsola.Preparar();
 
-    public static void Linea(string texto = "", ConsoleColor? color = null)
-    {
-        Escribir(texto, color);
-        Console.WriteLine();
-    }
+    public static void Escribir(string texto, ConsoleColor? color = null) => Pantalla.Escribir(texto, color);
+
+    public static void Linea(string texto = "", ConsoleColor? color = null) => Pantalla.Linea(texto, color);
 
     /// <summary>Escribe un texto largo partiéndolo en líneas sin cortar palabras.</summary>
-    public static void Parrafo(string texto, int sangria = 2, ConsoleColor? color = null)
-    {
-        string margen = new(' ', sangria);
-        var linea = new StringBuilder();
-        int ancho = Ancho - sangria;
-        foreach (string palabra in texto.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (linea.Length > 0 && linea.Length + 1 + palabra.Length > ancho)
-            {
-                Linea(margen + linea, color);
-                linea.Clear();
-            }
-            if (linea.Length > 0) linea.Append(' ');
-            linea.Append(palabra);
-        }
-        if (linea.Length > 0) Linea(margen + linea, color);
-    }
+    public static void Parrafo(string texto, int sangria = 2, ConsoleColor? color = null) => Pantalla.Parrafo(texto, sangria, color);
 
-    public static void Titulo(string texto)
-    {
-        string raya = new('═', Math.Min(Ancho, 78));
-        Linea();
-        Linea(raya, ConsoleColor.Cyan);
-        Linea("  " + texto, ConsoleColor.Cyan);
-        Linea(raya, ConsoleColor.Cyan);
-    }
+    public static void Titulo(string texto) => Pantalla.Titulo(texto);
 
-    public static void Seccion(string texto)
-    {
-        Linea();
-        Linea("  " + texto, ConsoleColor.White);
-    }
+    public static void Seccion(string texto) => Pantalla.Seccion(texto);
 
-    public static void Campo(string nombre, string valor, ConsoleColor? color = null)
-    {
-        string etiqueta = (nombre + " ").PadRight(24, '.');
-        Escribir($"  {etiqueta} ", ConsoleColor.DarkGray);
-        Linea(valor, color);
-    }
+    public static void Campo(string nombre, string valor, ConsoleColor? color = null) => Pantalla.Campo(nombre, valor, color);
 
-    public static void Opcion(string tecla, string texto)
-    {
-        string boton = $"[{tecla}]".PadRight(5);
-        Escribir($"    {boton}", ConsoleColor.Yellow);
-        Linea(texto);
-    }
+    public static void Opcion(string tecla, string texto) => Pantalla.Opcion(tecla, texto);
 
-    public static void Bien(string texto) => Parrafo("[OK] " + texto, 2, ConsoleColor.Green);
+    public static void Bien(string texto) => Pantalla.Bien(texto);
 
-    public static void Aviso(string texto) => Parrafo("[!] " + texto, 2, ConsoleColor.Yellow);
+    public static void Aviso(string texto) => Pantalla.Aviso(texto);
 
-    public static void Error(string texto) => Parrafo("[X] " + texto, 2, ConsoleColor.Red);
+    public static void Error(string texto) => Pantalla.Error(texto);
 
     /// <returns>Lo escrito, en mayúsculas, o null si ya no hay teclado (ventana cerrada).</returns>
-    public static string? LeerOpcion(string mensaje)
-    {
-        Linea();
-        Escribir($"  {mensaje}: ", ConsoleColor.Yellow);
-        return Console.ReadLine()?.Trim().ToUpperInvariant();
-    }
+    public static string? LeerOpcion(string mensaje) => Pantalla.LeerOpcion(mensaje);
 
     /// <summary>Pregunta de sí o no. Pulsar Intro sin escribir nada cuenta como "no".</summary>
     /// <param name="sinNadie">Lo que se contesta en la línea de comandos, donde no hay nadie para responder.</param>
-    public static bool Confirmar(string pregunta, bool sinNadie)
-    {
-        while (true)
-        {
-            Escribir($"  {pregunta} [S = sí, N = no]: ", ConsoleColor.Yellow);
-            if (Desatendida)
-            {
-                Linea(sinNadie ? "S (automático)" : "N (automático)");
-                return sinNadie;
-            }
-            switch (Console.ReadLine()?.Trim().ToUpperInvariant())
-            {
-                case "S" or "SI" or "SÍ":
-                    return true;
-                case null or "" or "N" or "NO":
-                    return false;
-            }
-            Linea("  Escribe S o N y pulsa Intro.", ConsoleColor.DarkGray);
-        }
-    }
+    public static bool Confirmar(string pregunta, bool sinNadie) => Pantalla.Confirmar(pregunta, sinNadie);
 
-    public static void Pausa()
-    {
-        if (Desatendida) return;
-        Linea();
-        Escribir("  Pulsa Intro para continuar...", ConsoleColor.DarkGray);
-        Console.ReadLine();
-    }
+    public static void Pausa() => Pantalla.Pausa();
 
     /// <summary>Los nombres de otros programas podrían traer caracteres raros que descoloquen la ventana.</summary>
-    private static string QuitarCaracteresDeControl(string texto) =>
+    internal static string QuitarCaracteresDeControl(string texto) =>
         texto.Any(char.IsControl)
             ? new string(texto.Select(c => char.IsControl(c) ? ' ' : c).ToArray())
             : texto;
+
+    /// <summary>Vuelve a poner la pantalla que había antes de <see cref="Usar"/>.</summary>
+    private sealed class Devolver(IPantalla? anterior) : IDisposable
+    {
+        private bool _hecho;
+
+        public void Dispose()
+        {
+            if (_hecho) return;
+            _hecho = true;
+            Local.Value = anterior;
+        }
+    }
 }

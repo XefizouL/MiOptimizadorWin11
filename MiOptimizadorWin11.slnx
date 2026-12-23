@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/MiOptimizador.Nucleo/MiOptimizador.Nucleo.csproj" />
+  <Project Path="src/MiOptimizador.App/MiOptimizador.App.csproj" />
+  <Project Path="src/MiOptimizador.Cli/MiOptimizador.Cli.csproj" />
+  <Project Path="tests/MiOptimizador.Pruebas/MiOptimizador.Pruebas.csproj" />
+</Solution>
