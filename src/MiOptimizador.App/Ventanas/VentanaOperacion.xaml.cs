@@ -121,6 +121,29 @@ public partial class VentanaOperacion : WpfUi.FluentWindow
         return ventana._cerrada.Task;
     }
 
+    /// <summary>
+    /// Vista previa y después los cambios: prepara el plan con el motor (sin cambiar nada), lo enseña para que la persona
+    /// elija y, solo si pulsa «Aplicar» (o «Simular»), aplica lo elegido. Se puede llamar desde cualquier hilo.
+    /// </summary>
+    /// <remarks>
+    /// PROVISIONAL, hasta que exista la vista previa de verdad: aplica sin preguntar todo lo que no tiene pregunta
+    /// (lo que la tiene se deja fuera, que es lo prudente). La firma ya es la definitiva.
+    /// </remarks>
+    /// <param name="preparar">Lo que lee el motor; por ejemplo, <c>() =&gt; Motor.Preparar(op.Nombre, op.Ajustes, op.Acciones, equipo)</c>.</param>
+    /// <param name="automatico">true solo en la autoprueba: nunca aplica nada si la simulación está apagada.</param>
+    /// <returns>Como <see cref="MostrarAsync"/>; null también si la persona cancela en la vista previa.</returns>
+    internal static Task<Resultado?> MostrarPlanAsync(Window duenio, string titulo, Func<Plan> preparar, bool automatico = false)
+    {
+        ArgumentNullException.ThrowIfNull(preparar);
+        return MostrarAsync(duenio, titulo, () =>
+        {
+            Plan plan = preparar();
+            if (automatico && !Motor.Simulacion) return Resultado.NoSeHaHecho;
+            List<AjustePrevisto> sinPregunta = plan.Ajustes.Where(ajuste => ajuste.Pregunta is null).ToList();
+            return Motor.AplicarPlan(plan, sinPregunta, plan.Limpiezas.ToList());
+        }, automatico);
+    }
+
     /// <summary>Cierra la ventana aunque el trabajo siga en marcha. Solo para la autoprueba.</summary>
     internal void CerrarDesdeCodigo()
     {
@@ -356,5 +379,7 @@ public partial class VentanaOperacion : WpfUi.FluentWindow
         _respuestaOpcion?.TrySetResult(null);
         if (ReferenceEquals(Abierta, this)) Abierta = null;
         _cerrada.TrySetResult(_resultado);
+        // El motor ha llegado a trabajar: las páginas vuelven a leer cómo está el equipo.
+        if (_empezada) Novedades.AvisarEquipoCambiado();
     }
 }

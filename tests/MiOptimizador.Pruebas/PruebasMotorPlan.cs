@@ -338,7 +338,9 @@ public sealed class PruebasMotorPlan : PruebaSimulada
         Assert.EndsWith("  prueba después", lineas[^1]);
         // La marca UTF-8 va solo al principio, como antes.
         Assert.Equal("EF-BB-BF", BitConverter.ToString(File.ReadAllBytes(Rutas.ArchivoBitacora), 0, 3));
-        Assert.DoesNotContain("\uFEFF", File.ReadAllText(Rutas.ArchivoBitacora));
+        // Comparación exacta, carácter a carácter: con la del idioma, la marca (un carácter invisible) «aparece» en
+        // cualquier texto.
+        Assert.False(File.ReadAllText(Rutas.ArchivoBitacora).Contains('\uFEFF'), "La marca UTF-8 está repetida dentro del registro.");
     }
 
     [Fact]
