@@ -12,6 +12,7 @@ dist-ci/
 backup_original.json
 backup_revertido_*.json
 optimizador_log.txt
+optimizador_log.anterior.txt
 
 # Editores y archivos temporales
 .vs/
@@ -25,3 +26,9 @@ tmp/
 temp/
 Thumbs.db
 desktop.ini
+
+# Lo que deja la prueba de Windows 11 y la publicación local
+publicado/
+publicado-otra-vez/
+tests/capturas/
+tests/prueba-a-medias.xml

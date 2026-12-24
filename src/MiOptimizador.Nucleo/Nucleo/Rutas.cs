@@ -1,0 +1,29 @@
+namespace MiOptimizadorWin11.Nucleo;
+
+/// <summary>Carpetas y archivos que usa el programa.</summary>
+internal static class Rutas
+{
+    public static readonly string Windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+    public static readonly string System32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
+
+    /// <summary>
+    /// C:\ProgramData\MiOptimizadorWin11. El respaldo se guarda aquí y no junto al .exe, para poder revertir aunque se
+    /// mueva o se borre la carpeta donde se extrajo el .zip. Solo las pruebas automáticas cambian esta ruta.
+    /// </summary>
+    public static string Datos { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "MiOptimizadorWin11");
+
+    public static string ArchivoRespaldo => Path.Combine(Datos, "backup_original.json");
+    public static string ArchivoBitacora => Path.Combine(Datos, "optimizador_log.txt");
+
+    /// <summary>
+    /// El registro de actividad de antes: optimizador_log.txt pasa a llamarse así cuando pasa del tope (Bitacora.Tope).
+    /// Solo hay uno: el siguiente lo sustituye.
+    /// </summary>
+    public static string ArchivoBitacoraAnterior => Path.Combine(Datos, "optimizador_log.anterior.txt");
+
+    public static string ArchivoMedicion => Path.Combine(Datos, "medicion_antes.json");
+
+    /// <summary>Letra del disco donde está instalado Windows (casi siempre C).</summary>
+    public static char DiscoWindows => Windows[0];
+}

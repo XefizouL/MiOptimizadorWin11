@@ -1,0 +1,959 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaAjustes"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+    ScrollViewer.CanContentScroll="False">
+    <!--
+        Con ScrollViewer.CanContentScroll="False", el menú de WPF-UI no mete esta página en su propio desplazador. Así la
+        barra de abajo («Aplicar selección») se queda siempre a la vista y solo se desplaza la lista de ajustes.
+    -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+        <modelos:AjustesConvertidorInsignia x:Key="EstiloDeInsignia" />
+
+        <!--  Tarjeta con el aspecto de las de Configuración de Windows 11  -->
+        <Style x:Key="AjustesEstiloTarjeta" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,14,16,12" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+        </Style>
+
+        <!--  Fondo del detalle técnico, dentro de una tarjeta  -->
+        <Style x:Key="AjustesEstiloCajaDetalle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="14,12" />
+        </Style>
+
+        <!--  La raya fina que separa el pie de una tarjeta  -->
+        <Style x:Key="AjustesEstiloPie" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Margin" Value="0,12,0,0" />
+            <Setter Property="Padding" Value="0,8,0,0" />
+        </Style>
+
+        <Style
+            x:Key="AjustesTextoNota"
+            BasedOn="{StaticResource TextoSecundario}"
+            TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style x:Key="AjustesTextoEtiqueta" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="AjustesTextoTituloTarjeta" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!--
+            «Ver detalle técnico»: un desplegable ligero, como un enlace con flecha, para no meter una caja dentro de cada
+            tarjeta. Lo de dentro solo se crea cuando se abre.
+        -->
+        <Style x:Key="AjustesEstiloDetalle" TargetType="Expander">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="IsTabStop" Value="False" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="IsExpanded" Value="False" />
+            <Setter Property="OverridesDefaultStyle" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton
+                                HorizontalAlignment="Left"
+                                AutomationProperties.Name="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                                Content="{TemplateBinding Header}"
+                                Cursor="Hand"
+                                FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}"
+                                IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                OverridesDefaultStyle="True">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border
+                                            x:Name="Fondo"
+                                            Padding="6,4,8,4"
+                                            Background="Transparent"
+                                            CornerRadius="4">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon
+                                                    x:Name="Flecha"
+                                                    Margin="0,0,6,0"
+                                                    VerticalAlignment="Center"
+                                                    FontSize="12"
+                                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                    Symbol="ChevronRight24" />
+                                                <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Flecha" Property="Symbol" Value="ChevronDown24" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter
+                                x:Name="Contenido"
+                                Margin="0,8,0,0"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Contenido" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!--  Una línea del detalle técnico: dónde está y «Ahora → Quedará»  -->
+        <DataTemplate x:Key="AjustesPlantillaCambio" DataType="{x:Type modelos:AjustesCambio}">
+            <StackPanel Margin="0,0,0,10">
+                <TextBlock
+                    FontFamily="Consolas"
+                    FontSize="12"
+                    Text="{Binding Ubicacion, Mode=OneTime}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource AjustesTextoNota}"
+                    Text="{Binding Estado, Mode=OneTime}" />
+                <TextBlock Style="{StaticResource AjustesTextoNota}" Text="{Binding Alcance, Mode=OneTime}" />
+                <Grid Margin="0,2,0,0" Visibility="{Binding HayProteccion, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon
+                        Margin="0,1,6,0"
+                        VerticalAlignment="Top"
+                        FontSize="14"
+                        Foreground="{StaticResource PincelSemaforoAmarillo}"
+                        Symbol="LockClosed24" />
+                    <TextBlock
+                        Grid.Column="1"
+                        FontSize="12"
+                        Text="{Binding Proteccion, Mode=OneTime}"
+                        TextWrapping="Wrap" />
+                </Grid>
+                <TextBlock
+                    Style="{StaticResource AjustesTextoNota}"
+                    Text="{Binding TextoRespaldo, Mode=OneTime}"
+                    Visibility="{Binding HayRespaldo, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!--  Lo que se ve al abrir «Ver detalle técnico» en una tarjeta  -->
+        <DataTemplate x:Key="AjustesPlantillaDetalle" DataType="{x:Type modelos:AjustesTarjeta}">
+            <Border Style="{StaticResource AjustesEstiloCajaDetalle}">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Qué hace" />
+                    <TextBlock
+                        Margin="0,2,0,12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding Explicacion, Mode=OneTime}" />
+
+                    <TextBlock
+                        Margin="0,0,0,6"
+                        Style="{StaticResource AjustesTextoEtiqueta}"
+                        Text="Qué cambia, uno por uno" />
+                    <ItemsControl
+                        Focusable="False"
+                        IsTabStop="False"
+                        ItemTemplate="{StaticResource AjustesPlantillaCambio}"
+                        ItemsSource="{Binding Cambios, Mode=OneWay}" />
+
+                    <StackPanel Visibility="{Binding HayFuente, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            Style="{StaticResource AjustesTextoEtiqueta}"
+                            Text="Fuente (dónde lo explica Microsoft)" />
+                        <TextBlock
+                            Margin="0,2,0,12"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="{Binding Fuente, Mode=OneTime}" />
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding TienePregunta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Aviso que verás en la vista previa" />
+                        <TextBlock
+                            Margin="0,2,0,12"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="{Binding TextoPregunta, Mode=OneWay}" />
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Cómo se deshace" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoComoDeshacer, Mode=OneTime}" />
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+
+        <!--  Una tarjeta por ajuste  -->
+        <DataTemplate x:Key="AjustesPlantillaTarjeta" DataType="{x:Type modelos:AjustesTarjeta}">
+            <Border Style="{StaticResource AjustesEstiloTarjeta}">
+                <StackPanel>
+                    <!--  Título, estado e «Incluir»  -->
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="112" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Margin="0,1,12,0"
+                            VerticalAlignment="Top"
+                            Style="{StaticResource AjustesTextoTituloTarjeta}"
+                            Text="{Binding Titulo, Mode=OneTime}" />
+                        <ContentControl
+                            Grid.Column="1"
+                            Margin="0,2,0,0"
+                            VerticalAlignment="Top"
+                            Content="{Binding TextoInsignia, Mode=OneWay}"
+                            Style="{Binding ClaveInsignia, Mode=OneWay, Converter={StaticResource EstiloDeInsignia}}" />
+                        <ui:ToggleSwitch
+                            Grid.Column="2"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            AutomationProperties.Name="{Binding NombreAccesibleIncluir, Mode=OneTime}"
+                            Content="Incluir"
+                            IsChecked="{Binding Incluido, Mode=TwoWay}"
+                            Visibility="{Binding SePuedeIncluir, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                    </Grid>
+
+                    <!--  Por qué está así: protegido, no disponible, a medias…  -->
+                    <Grid Margin="0,8,0,0" Visibility="{Binding HayMotivo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon
+                            x:Name="SimboloMotivo"
+                            Margin="0,1,8,0"
+                            VerticalAlignment="Top"
+                            FontSize="16"
+                            Foreground="{StaticResource PincelSemaforoInfo}"
+                            Symbol="{Binding IconoMotivo, Mode=OneWay}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{Binding TextoMotivo, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+
+                    <!--  Qué ganas y qué pierdes  -->
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Visibility="{Binding HayGanas, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{StaticResource PincelSemaforoVerde}"
+                                Symbol="CheckmarkCircle24" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Qué ganas" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="{Binding Ganas, Mode=OneTime}" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Column="2" Visibility="{Binding HayPierdes, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Margin="0,1,8,0"
+                                VerticalAlignment="Top"
+                                FontSize="16"
+                                Foreground="{StaticResource PincelSemaforoAmarillo}"
+                                Symbol="SubtractCircle24" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Qué pierdes" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="{Binding Pierdes, Mode=OneTime}" />
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+
+                    <!--  Notas: pide confirmación y hace falta reiniciar  -->
+                    <Grid Margin="0,10,0,0" Visibility="{Binding TienePregunta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Top"
+                            FontSize="14"
+                            Foreground="{StaticResource PincelSemaforoInfo}"
+                            Symbol="Info24" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Style="{StaticResource AjustesTextoNota}"
+                            Text="Pide confirmación: en la vista previa saldrá sin marcar y con su aviso (lo puedes leer ya en «Ver detalle técnico»). Márcalo allí solo si estás de acuerdo." />
+                    </Grid>
+                    <Grid Margin="0,6,0,0" Visibility="{Binding Reinicio, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Top"
+                            FontSize="14"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Symbol="ArrowClockwise24" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Style="{StaticResource AjustesTextoNota}"
+                            Text="Hace efecto al reiniciar el equipo o al volver a iniciar sesión." />
+                    </Grid>
+
+                    <!--  Pie: detalle técnico y «Deshacer (H)»  -->
+                    <Border Style="{StaticResource AjustesEstiloPie}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Expander
+                                AutomationProperties.Name="{Binding NombreAccesibleDetalle, Mode=OneTime}"
+                                Content="{Binding}"
+                                ContentTemplate="{StaticResource AjustesPlantillaDetalle}"
+                                Header="Ver detalle técnico"
+                                Style="{StaticResource AjustesEstiloDetalle}" />
+                            <ui:Button
+                                Grid.Column="1"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Top"
+                                AutomationProperties.Name="{Binding NombreAccesibleDeshacer, Mode=OneTime}"
+                                Command="{Binding DeshacerComando, Mode=OneTime}"
+                                Content="Deshacer (H)"
+                                ToolTip="{Binding AyudaDeshacer, Mode=OneWay}"
+                                ToolTipService.ShowOnDisabled="True">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="ArrowUndo24" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding MotivoEsAviso, Mode=OneWay}" Value="True">
+                    <Setter TargetName="SimboloMotivo" Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!--  Los ajustes de un módulo, con su nombre si la sección tiene varios  -->
+        <DataTemplate x:Key="AjustesPlantillaGrupo" DataType="{x:Type modelos:AjustesGrupo}">
+            <StackPanel>
+                <StackPanel
+                    Margin="2,8,0,10"
+                    Orientation="Horizontal"
+                    Visibility="{Binding ConCabecera, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                    <ui:SymbolIcon
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center"
+                        FontSize="16"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Symbol="{Binding Icono, Mode=OneTime}" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Text="{Binding Titulo, Mode=OneTime}" />
+                </StackPanel>
+                <ItemsControl
+                    Focusable="False"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource AjustesPlantillaTarjeta}"
+                    ItemsSource="{Binding Tarjetas, Mode=OneTime}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!--  Una sección: «Seguro», «Gaming» u «Opcional»  -->
+        <DataTemplate x:Key="AjustesPlantillaSeccion" DataType="{x:Type modelos:AjustesSeccion}">
+            <StackPanel Margin="0,0,0,8">
+                <StackPanel Margin="{StaticResource EspacioEntreSecciones}" Orientation="Horizontal">
+                    <ui:SymbolIcon
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        FontSize="22"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Symbol="{Binding Icono, Mode=OneTime}" />
+                    <TextBlock
+                        Margin="0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoEncabezadoSeccion}"
+                        Text="{Binding Titulo, Mode=OneTime}" />
+                </StackPanel>
+                <TextBlock
+                    Margin="0,0,0,4"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="{Binding Descripcion, Mode=OneTime}" />
+                <TextBlock
+                    Margin="0,0,0,12"
+                    Style="{StaticResource AjustesTextoNota}"
+                    Text="{Binding Resumen, Mode=OneWay}" />
+                <ItemsControl
+                    Focusable="False"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource AjustesPlantillaGrupo}"
+                    ItemsSource="{Binding Grupos, Mode=OneTime}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!--  Una opción de Multimedia: botón de opción, estado, qué ganas y qué pierdes  -->
+        <DataTemplate x:Key="AjustesPlantillaOpcion" DataType="{x:Type modelos:AjustesOpcionMultimedia}">
+            <StackPanel Margin="0,2,0,8">
+                <WrapPanel>
+                    <RadioButton
+                        Margin="0,0,12,0"
+                        VerticalAlignment="Center"
+                        Content="{Binding Texto, Mode=OneTime}"
+                        GroupName="{Binding Grupo, Mode=OneTime}"
+                        IsChecked="{Binding Elegida, Mode=TwoWay}"
+                        IsEnabled="{Binding SePuedeElegir, Mode=OneWay}" />
+                    <ContentControl
+                        VerticalAlignment="Center"
+                        Content="{Binding TextoInsignia, Mode=OneWay}"
+                        Style="{Binding ClaveInsignia, Mode=OneWay, Converter={StaticResource EstiloDeInsignia}}" />
+                </WrapPanel>
+                <TextBlock
+                    Margin="28,0,0,0"
+                    Style="{StaticResource AjustesTextoNota}"
+                    Text="{Binding Detalle, Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:DynamicScrollViewer
+            Grid.Row="0"
+            CanContentScroll="False"
+            Focusable="False"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="{StaticResource MargenDePagina}">
+                <!--  Título y «Volver a leer»  -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Ajustes" />
+                    <StackPanel
+                        Grid.Column="1"
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <ui:ProgressRing
+                            Width="16"
+                            Height="16"
+                            Margin="0,0,8,0"
+                            IsIndeterminate="True"
+                            Visibility="{Binding Actualizando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                        <TextBlock
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource AjustesTextoNota}"
+                            Text="{Binding TextoLeido, Mode=OneWay}" />
+                        <ui:Button Command="{Binding VolverALeer, Mode=OneTime}" Content="Volver a leer">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="ArrowClockwise24" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Cada ajuste que sabe hacer el programa: si ya está puesto en tu equipo, qué ganas y qué pierdes. Activa «Incluir» en los que quieras y pulsa «Aplicar selección», abajo: antes de cambiar nada verás la vista previa." />
+
+                <!--  Avisos: solo se ven cuando hace falta  -->
+                <ui:InfoBar
+                    Title="No he podido leer cómo está cada ajuste."
+                    Margin="{StaticResource EspacioEntreTarjetas}"
+                    IsClosable="False"
+                    IsOpen="{Binding HayError, Mode=OneWay}"
+                    Message="{Binding TextoError, Mode=OneWay}"
+                    Severity="Error" />
+                <ui:InfoBar
+                    Title="{Binding MotivoParaNoCambiar, Mode=OneWay}"
+                    Margin="{StaticResource EspacioEntreTarjetas}"
+                    IsClosable="False"
+                    IsOpen="{Binding HayMotivoParaNoCambiar, Mode=OneWay}"
+                    Message="Puedes ver cómo está cada ajuste, elegir y abrir la vista previa, o usar la simulación, pero en este equipo no se cambiará nada."
+                    Severity="Warning" />
+
+                <!--  Primera lectura  -->
+                <StackPanel
+                    Margin="0,4,0,12"
+                    Orientation="Horizontal"
+                    Visibility="{Binding EstaCargando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <ui:ProgressRing
+                        Width="24"
+                        Height="24"
+                        IsIndeterminate="True" />
+                    <TextBlock
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Leyendo cómo está cada ajuste. Puede tardar unos segundos…" />
+                </StackPanel>
+
+                <!--  Resumen: cuántos ajustes hay en cada estado  -->
+                <ItemsControl
+                    Margin="0,0,0,4"
+                    Focusable="False"
+                    IsTabStop="False"
+                    ItemsSource="{Binding Resumen, Mode=OneTime}"
+                    Visibility="{Binding HayDatos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type modelos:AjustesCifra}">
+                            <ContentControl
+                                Margin="0,0,8,8"
+                                Content="{Binding Texto, Mode=OneTime}"
+                                Style="{Binding ClaveInsignia, Mode=OneTime, Converter={StaticResource EstiloDeInsignia}}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!--  «Seguro», «Gaming» y «Opcional»  -->
+                <ItemsControl
+                    Focusable="False"
+                    IsTabStop="False"
+                    ItemTemplate="{StaticResource AjustesPlantillaSeccion}"
+                    ItemsSource="{Binding Secciones, Mode=OneTime}" />
+
+                <!--  Multimedia / MMCSS  -->
+                <StackPanel Visibility="{Binding HayDatos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <StackPanel Margin="{StaticResource EspacioEntreSecciones}" Orientation="Horizontal">
+                        <ui:SymbolIcon
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            FontSize="22"
+                            Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                            Symbol="Speaker224" />
+                        <TextBlock
+                            Margin="0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource TextoEncabezadoSeccion}"
+                            Text="Multimedia / MMCSS" />
+                    </StackPanel>
+                    <TextBlock
+                        Margin="0,0,0,12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="MMCSS es el servicio de Windows que da prioridad al sonido, al vídeo y a algunos juegos para que no se corten. Aquí ves sus dos valores tal cual están y puedes cambiarlos. Son opcionales: no hay nada elegido y no se cambia nada si no lo eliges tú. Hacen efecto al reiniciar el equipo y se deshacen con «Deshacer (H)»." />
+
+                    <!--  Reserva de procesador (SystemResponsiveness)  -->
+                    <Border Style="{StaticResource AjustesEstiloTarjeta}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                    Symbol="Gauge24" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AjustesTextoTituloTarjeta}"
+                                    Text="Reserva de procesador (SystemResponsiveness)" />
+                                <StackPanel
+                                    Grid.Column="2"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="Ahora: " />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontFamily="Consolas"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding Mmcss.ReservaAhora, Mode=OneWay}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock
+                                Margin="0,8,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Es la parte del procesador que Windows guarda para los programas de fondo (descargas, antivirus, copias de seguridad) mientras suena audio o vídeo. 20 es lo normal en Windows; 10 guarda menos y deja algo más de margen a lo que suena o se ve." />
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Windows no acepta números del 0 al 9 ni por encima de 100: los ignora y usa 20. Con 100 apaga MMCSS. Por eso este programa nunca ofrece 0, aunque muchas guías lo recomienden. No hay pruebas de que dé más FPS." />
+                            <Grid Margin="0,8,0,0" Visibility="{Binding Mmcss.HayAclaracionReserva, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Margin="0,1,8,0"
+                                    VerticalAlignment="Top"
+                                    FontSize="16"
+                                    Foreground="{StaticResource PincelSemaforoAmarillo}"
+                                    Symbol="Info24" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Mmcss.AclaracionReserva, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock
+                                Margin="0,12,0,4"
+                                Style="{StaticResource AjustesTextoEtiqueta}"
+                                Text="Elige el valor (no hay nada elegido)" />
+                            <ContentControl
+                                Content="{Binding Mmcss.Reserva20, Mode=OneTime}"
+                                ContentTemplate="{StaticResource AjustesPlantillaOpcion}"
+                                Focusable="False"
+                                IsTabStop="False" />
+                            <ContentControl
+                                Content="{Binding Mmcss.Reserva10, Mode=OneTime}"
+                                ContentTemplate="{StaticResource AjustesPlantillaOpcion}"
+                                Focusable="False"
+                                IsTabStop="False" />
+                            <Border Style="{StaticResource AjustesEstiloPie}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Expander
+                                        AutomationProperties.Name="Ver detalle técnico de la reserva de procesador"
+                                        Header="Ver detalle técnico"
+                                        Style="{StaticResource AjustesEstiloDetalle}">
+                                        <Border Style="{StaticResource AjustesEstiloCajaDetalle}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Dónde está" />
+                                                <TextBlock
+                                                    Margin="0,2,0,12"
+                                                    FontFamily="Consolas"
+                                                    FontSize="12"
+                                                    Text="{Binding Mmcss.Reserva20.Ubicacion, Mode=OneWay}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Fuente (dónde lo explica Microsoft)" />
+                                                <TextBlock
+                                                    Margin="0,2,0,12"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="{Binding Mmcss.Reserva20.Fuente, Mode=OneWay}" />
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="En la consola" />
+                                                <TextBlock
+                                                    Margin="0,2,0,0"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="Es la opción O3. Se deshace con la H (grupo «Multimedia: reserva de procesador») o con la R, como todo lo demás." />
+                                            </StackPanel>
+                                        </Border>
+                                    </Expander>
+                                    <ui:Button
+                                        Grid.Column="1"
+                                        Margin="12,0,0,0"
+                                        VerticalAlignment="Top"
+                                        AutomationProperties.Name="Aplicar el valor elegido de la reserva de procesador"
+                                        Command="{Binding Mmcss.AplicarReserva, Mode=OneTime}"
+                                        Content="{Binding Mmcss.TextoAplicarValor, Mode=OneWay}">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="Checkmark24" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                    <ui:Button
+                                        Grid.Column="2"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Top"
+                                        AutomationProperties.Name="Deshacer la reserva de procesador"
+                                        Command="{Binding Mmcss.DeshacerReserva, Mode=OneTime}"
+                                        Content="Deshacer (H)"
+                                        ToolTip="{Binding Mmcss.AyudaDeshacer, Mode=OneTime}"
+                                        ToolTipService.ShowOnDisabled="True">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="ArrowUndo24" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  Límite de red (NetworkThrottlingIndex)  -->
+                    <Border Style="{StaticResource AjustesEstiloTarjeta}">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="20"
+                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                    Symbol="Router24" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource AjustesTextoTituloTarjeta}"
+                                    Text="Límite de red (NetworkThrottlingIndex)" />
+                                <StackPanel
+                                    Grid.Column="2"
+                                    Margin="12,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Orientation="Horizontal">
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="Ahora: " />
+                                    <TextBlock
+                                        VerticalAlignment="Center"
+                                        FontFamily="Consolas"
+                                        FontWeight="SemiBold"
+                                        Text="{Binding Mmcss.RedAhora, Mode=OneWay}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock
+                                Margin="0,8,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Es un freno que Windows pone a los paquetes de red que no son de audio o vídeo mientras suena algo, para que el sonido no se corte. 10 es el valor de fábrica. 0xFFFFFFFF (4294967295) quita el límite." />
+                            <TextBlock
+                                Margin="0,6,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Quitarlo solo ayuda si descargas, copias por la red o ves vídeo a mucha velocidad mientras suena algo. No baja el ping ni acelera Internet normal, y con la red muy cargada el sonido puede dar pequeños cortes." />
+                            <Grid Margin="0,8,0,0" Visibility="{Binding Mmcss.HayAclaracionRed, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Margin="0,1,8,0"
+                                    VerticalAlignment="Top"
+                                    FontSize="16"
+                                    Foreground="{StaticResource PincelSemaforoAmarillo}"
+                                    Symbol="Info24" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Mmcss.AclaracionRed, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock
+                                Margin="0,12,0,4"
+                                Style="{StaticResource AjustesTextoEtiqueta}"
+                                Text="Elige el valor (no hay nada elegido)" />
+                            <ContentControl
+                                Content="{Binding Mmcss.Red10, Mode=OneTime}"
+                                ContentTemplate="{StaticResource AjustesPlantillaOpcion}"
+                                Focusable="False"
+                                IsTabStop="False" />
+                            <ContentControl
+                                Content="{Binding Mmcss.RedSinLimite, Mode=OneTime}"
+                                ContentTemplate="{StaticResource AjustesPlantillaOpcion}"
+                                Focusable="False"
+                                IsTabStop="False" />
+                            <Border Style="{StaticResource AjustesEstiloPie}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Expander
+                                        AutomationProperties.Name="Ver detalle técnico del límite de red"
+                                        Header="Ver detalle técnico"
+                                        Style="{StaticResource AjustesEstiloDetalle}">
+                                        <Border Style="{StaticResource AjustesEstiloCajaDetalle}">
+                                            <StackPanel>
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Dónde está" />
+                                                <TextBlock
+                                                    Margin="0,2,0,12"
+                                                    FontFamily="Consolas"
+                                                    FontSize="12"
+                                                    Text="{Binding Mmcss.Red10.Ubicacion, Mode=OneWay}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="Fuente (dónde lo explica Microsoft)" />
+                                                <TextBlock
+                                                    Margin="0,2,0,12"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="{Binding Mmcss.Red10.Fuente, Mode=OneWay}" />
+                                                <TextBlock Style="{StaticResource AjustesTextoEtiqueta}" Text="En la consola" />
+                                                <TextBlock
+                                                    Margin="0,2,0,0"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="Es la opción O4. Se deshace con la H (grupo «Multimedia: límite de red») o con la R, como todo lo demás." />
+                                            </StackPanel>
+                                        </Border>
+                                    </Expander>
+                                    <ui:Button
+                                        Grid.Column="1"
+                                        Margin="12,0,0,0"
+                                        VerticalAlignment="Top"
+                                        AutomationProperties.Name="Aplicar el valor elegido del límite de red"
+                                        Command="{Binding Mmcss.AplicarRed, Mode=OneTime}"
+                                        Content="{Binding Mmcss.TextoAplicarValor, Mode=OneWay}">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="Checkmark24" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                    <ui:Button
+                                        Grid.Column="2"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Top"
+                                        AutomationProperties.Name="Deshacer el límite de red"
+                                        Command="{Binding Mmcss.DeshacerRed, Mode=OneTime}"
+                                        Content="Deshacer (H)"
+                                        ToolTip="{Binding Mmcss.AyudaDeshacer, Mode=OneTime}"
+                                        ToolTipService.ShowOnDisabled="True">
+                                        <ui:Button.Icon>
+                                            <ui:SymbolIcon Symbol="ArrowUndo24" />
+                                        </ui:Button.Icon>
+                                    </ui:Button>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  Configuración multimedia rápida  -->
+                    <Border Style="{StaticResource AjustesEstiloTarjeta}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Margin="0,1,10,0"
+                                VerticalAlignment="Top"
+                                FontSize="20"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                Symbol="Flash24" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Style="{StaticResource AjustesTextoTituloTarjeta}" Text="Configuración multimedia rápida" />
+                                <TextBlock
+                                    Margin="0,6,0,0"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="Deja la reserva en 20 (lo normal en Windows) y quita el límite de red. Lleva una opción de cada valor, nunca dos del mismo. En la vista previa, «sin límite» saldrá sin marcar y con su aviso: márcalo allí solo si lo quieres. Es opcional y se deshace con «Deshacer (H)» en cada valor." />
+                                <TextBlock
+                                    Margin="0,6,0,0"
+                                    Style="{StaticResource AjustesTextoNota}"
+                                    Text="Ya tienes esta configuración: no hay nada que cambiar."
+                                    Visibility="{Binding Mmcss.RapidaYaPuesta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                <ui:Button
+                                    Margin="0,12,0,0"
+                                    HorizontalAlignment="Left"
+                                    AutomationProperties.Name="Aplicar la configuración multimedia rápida"
+                                    Command="{Binding Mmcss.AplicarRapida, Mode=OneTime}">
+                                    <ui:Button.Icon>
+                                        <ui:SymbolIcon Symbol="Flash24" />
+                                    </ui:Button.Icon>
+                                    <TextBlock Text="{Binding Mmcss.TextoAplicarRapida, Mode=OneWay}" TextWrapping="Wrap" />
+                                </ui:Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </ui:DynamicScrollViewer>
+
+        <!--  Barra de abajo, siempre a la vista: lo elegido y «Aplicar selección (N)»  -->
+        <Border
+            Grid.Row="1"
+            Padding="32,12,32,12"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center"
+                    FontSize="20"
+                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                    Symbol="{Binding IconoPie, Mode=OneWay}" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{Binding TextoElegidos, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource AjustesTextoNota}" Text="{Binding TextoPie, Mode=OneWay}" />
+                </StackPanel>
+                <ui:Button
+                    Grid.Column="2"
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Center"
+                    Command="{Binding QuitarSeleccion, Mode=OneTime}"
+                    Content="Quitar selección">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="Dismiss24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+                <ui:Button
+                    Grid.Column="3"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Appearance="Primary"
+                    Command="{Binding AplicarSeleccion, Mode=OneTime}"
+                    Content="{Binding TextoAplicar, Mode=OneWay}">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="Checkmark24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+            </Grid>
+        </Border>
+    </Grid>
+</Page>

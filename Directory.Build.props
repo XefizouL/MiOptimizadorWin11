@@ -1,0 +1,43 @@
+<Project>
+
+  <!-- Lo que comparten los cuatro proyectos. Lo que solo tiene sentido en un .exe va en su propio .csproj. -->
+  <PropertyGroup>
+    <!-- La versión de los dos .exe. La etiqueta vX.Y.Z tiene que coincidir con esto (lo comprueba build.yml). -->
+    <Version>2.0.0</Version>
+    <Product>MiOptimizadorWin11</Product>
+    <Copyright>Copyright (c) 2026 XefizouL</Copyright>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- La información para depurar va dentro de cada .dll y .exe: así al publicar sale un solo archivo. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <!-- Compilación reproducible: los mismos archivos dan los mismos .exe, byte a byte, aunque cambie el commit.
+       El .exe que se prueba en la máquina virtual sale de la compilación del PR, y el que se publica, de la etiqueta,
+       que va en otro commit (la unión con squash) con los mismos archivos. El SDK exacto lo fija global.json, y
+       build.yml lo instala solo, sin otro .NET al lado: el .NET con el que funciona el compilador también queda
+       apuntado dentro de los .exe. build.yml comprueba que sale igual: vuelve a compilar desde cero y compara las
+       huellas SHA-256. -->
+  <PropertyGroup>
+    <!-- El compilador no mete la fecha ni números al azar: el mismo código da los mismos bytes. -->
+    <Deterministic>true</Deterministic>
+    <!-- Solo en GitHub Actions, donde GITHUB_ACTIONS vale true: las rutas de aquella máquina (D:\a\...) se guardan
+         dentro de los .exe como /_/, así da igual en qué carpeta o en qué disco se compile. -->
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Sin esto, la versión sería 2.0.0+commit y cada commit daría un .exe distinto. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!-- Source Link guarda en cada .dll el enlace al código en GitHub, con el commit: tampoco. -->
+    <EnableSourceLink>false</EnableSourceLink>
+    <!-- La compilación no le pregunta nada a git: ni el commit, ni la rama, ni la dirección del repositorio. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- La carpeta raíz del repositorio. Con ContinuousIntegrationBuild, .NET cambia esta ruta por /_/ y exige que
+         haya al menos una carpeta así. Antes se la daba git, pero ya no se le pregunta: sin esta línea, en GitHub
+         la compilación puede fallar (el proyecto temporal que crea WPF no tendría ninguna) y las rutas del código
+         no se cambiarían por /_/. -->
+    <SourceRoot Include="$(MSBuildThisFileDirectory)" />
+  </ItemGroup>
+
+</Project>

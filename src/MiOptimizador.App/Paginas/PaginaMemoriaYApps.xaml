@@ -1,0 +1,597 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaMemoriaYApps"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+
+        <!--
+            Colores de la barra de memoria: azul, naranja y verde azulado se distinguen también con daltonismo, y «Libre» es un
+            gris neutro. Estos son los del tema oscuro; la página pone los del claro cuando toca (PonerColores en el código).
+            Los textos van siempre en el color normal del tema: el color solo está en la barra y en las muestras de la leyenda.
+        -->
+        <SolidColorBrush x:Key="PincelMemoriaEnUso" Color="#338CED" />
+        <SolidColorBrush x:Key="PincelMemoriaModificada" Color="#E76624" />
+        <SolidColorBrush x:Key="PincelMemoriaEnEspera" Color="#00A888" />
+        <SolidColorBrush x:Key="PincelMemoriaLibre" Color="#6A6A6A" />
+
+        <Style x:Key="SubtituloDeSeccion" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,20,0,4" />
+        </Style>
+
+        <Style
+            x:Key="TextoPequeno"
+            BasedOn="{StaticResource TextoSecundario}"
+            TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!--  Cada parte de la barra es su propio bloque, con las esquinas redondeadas y 2 píxeles de hueco hasta la siguiente  -->
+        <Style x:Key="ParteDeLaBarra" TargetType="Border">
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Margin" Value="0,0,2,0" />
+        </Style>
+
+        <Style x:Key="MuestraDeColor" TargetType="Border">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Memoria y apps" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Cómo se reparte la memoria RAM ahora mismo y qué apps se abren solas al iniciar Windows." />
+
+        <ui:InfoBar
+            Title="Modo simulación encendido."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding Simulacion, Mode=OneWay}"
+            Message="En esta página no se cambiará nada: los botones de la memoria y «Aplicar cambios» solo te dirán lo que se habría hecho."
+            Severity="Informational" />
+
+        <!--  ═════════════════════════ Memoria RAM ═════════════════════════  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Memoria RAM" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Cómo está repartida ahora mismo, como la enseña RAMMap (la herramienta de Microsoft para mirar la memoria). Las cuatro partes suman toda la RAM que puede usar Windows." />
+
+        <ui:InfoBar
+            Title="No he podido leer la memoria."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayErrorMemoria, Mode=OneWay}"
+            Message="{Binding TextoErrorMemoria, Mode=OneWay}"
+            Severity="Error" />
+
+        <ui:Card Margin="{StaticResource EspacioEntreTarjetas}">
+            <StackPanel>
+                <!--  Mientras llega la primera lectura  -->
+                <StackPanel Orientation="Horizontal" Visibility="{Binding EsperandoMemoria, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <ui:ProgressRing
+                        Width="20"
+                        Height="20"
+                        IsIndeterminate="True" />
+                    <TextBlock
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Leyendo la memoria…" />
+                </StackPanel>
+
+                <StackPanel Visibility="{Binding HayMemoria, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Text="{Binding TextoTotal, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource TextoPequeno}"
+                            Text="{Binding TextoLeido, Mode=OneWay}" />
+                    </Grid>
+
+                    <!--  La barra, como en RAMMap: cada parte en proporción a sus MB y en el mismo orden que la leyenda  -->
+                    <Grid
+                        Height="24"
+                        Margin="0,12,0,0"
+                        AutomationProperties.Name="{Binding DescripcionBarra, Mode=OneWay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="{Binding AnchoEnUso, Mode=OneWay}" />
+                            <ColumnDefinition Width="{Binding AnchoModificada, Mode=OneWay}" />
+                            <ColumnDefinition Width="{Binding AnchoEnEspera, Mode=OneWay}" />
+                            <ColumnDefinition Width="{Binding AnchoLibre, Mode=OneWay}" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Grid.Column="0"
+                            Background="{DynamicResource PincelMemoriaEnUso}"
+                            Style="{StaticResource ParteDeLaBarra}"
+                            ToolTip="{Binding AyudaEnUso, Mode=OneWay}" />
+                        <Border
+                            Grid.Column="1"
+                            Background="{DynamicResource PincelMemoriaModificada}"
+                            Style="{StaticResource ParteDeLaBarra}"
+                            ToolTip="{Binding AyudaModificada, Mode=OneWay}" />
+                        <Border
+                            Grid.Column="2"
+                            Background="{DynamicResource PincelMemoriaEnEspera}"
+                            Style="{StaticResource ParteDeLaBarra}"
+                            ToolTip="{Binding AyudaEnEspera, Mode=OneWay}" />
+                        <Border
+                            Grid.Column="3"
+                            Margin="0"
+                            Background="{DynamicResource PincelMemoriaLibre}"
+                            Style="{StaticResource ParteDeLaBarra}"
+                            ToolTip="{Binding AyudaLibre, Mode=OneWay}" />
+                    </Grid>
+
+                    <!--  Leyenda: el nombre, los MB y qué es cada parte  -->
+                    <UniformGrid Margin="0,14,0,0" Columns="4">
+                        <StackPanel Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{DynamicResource PincelMemoriaEnUso}" Style="{StaticResource MuestraDeColor}" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    FontWeight="SemiBold"
+                                    Text="En uso" />
+                            </StackPanel>
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Text="{Binding TextoEnUso, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Style="{StaticResource TextoPequeno}"
+                                Text="Lo que usan ahora los programas y Windows. Incluye la memoria comprimida." />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{DynamicResource PincelMemoriaModificada}" Style="{StaticResource MuestraDeColor}" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    FontWeight="SemiBold"
+                                    Text="Modificada" />
+                            </StackPanel>
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Text="{Binding TextoModificada, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Style="{StaticResource TextoPequeno}"
+                                Text="Datos cambiados que Windows aún tiene que guardar en el disco antes de poder reutilizar ese sitio." />
+                        </StackPanel>
+
+                        <StackPanel Margin="0,0,16,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{DynamicResource PincelMemoriaEnEspera}" Style="{StaticResource MuestraDeColor}" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    FontWeight="SemiBold"
+                                    Text="En espera" />
+                            </StackPanel>
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Text="{Binding TextoEnEspera, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Style="{StaticResource TextoPequeno}"
+                                Text="Caché: lo que has usado hace poco, guardado por si vuelve a hacer falta. Windows la suelta sola cuando algo necesita memoria." />
+                        </StackPanel>
+
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Border Background="{DynamicResource PincelMemoriaLibre}" Style="{StaticResource MuestraDeColor}" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    FontWeight="SemiBold"
+                                    Text="Libre" />
+                            </StackPanel>
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Text="{Binding TextoLibre, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="20,2,0,0"
+                                Style="{StaticResource TextoPequeno}"
+                                Text="Sin usar ahora mismo." />
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <Border
+                        Height="1"
+                        Margin="0,14,0,12"
+                        Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                    <TextBlock Style="{StaticResource TextoPequeno}" Text="{Binding TextoComprimida, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoPequeno}"
+                        Text="{Binding TextoEnEsperaBaja, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoPequeno}"
+                        Text="Se actualiza cada 2 segundos mientras ves esta página. Solo mira: no vacía nada por su cuenta." />
+                </StackPanel>
+            </StackPanel>
+        </ui:Card>
+
+        <!--  Los cuatro botones, «Suave» el primero  -->
+        <TextBlock Style="{StaticResource SubtituloDeSeccion}" Text="Vaciar la memoria a mano" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Cada botón hace una sola cosa, una sola vez, cuando lo pulsas, y nunca se repite solo. No cambia ningún ajuste de Windows, así que no hay nada que deshacer." />
+
+        <ui:InfoBar
+            Title="Antes de vaciar nada:"
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="True"
+            Message="{Binding TextoAviso, Mode=OneTime}"
+            Severity="Informational" />
+
+        <ItemsControl
+            Focusable="False"
+            IsTabStop="False"
+            ItemsSource="{Binding Acciones, Mode=OneTime}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type modelos:MemoriaYAppsAccion}">
+                    <ui:Card Margin="0,0,0,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,0,16,0"
+                                VerticalAlignment="Center"
+                                FontSize="24"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                Symbol="{Binding Icono, Mode=OneTime}" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{Binding Titulo, Mode=OneTime}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    Style="{StaticResource TextoPequeno}"
+                                    Text="{Binding Explicacion, Mode=OneTime}" />
+                                <Grid Margin="0,6,0,0" Visibility="{Binding PideConfirmacion, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon
+                                        VerticalAlignment="Top"
+                                        FontSize="16"
+                                        Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                        Symbol="Warning16" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Margin="6,0,0,0"
+                                        FontSize="12"
+                                        Text="Te lo preguntaré antes, porque el equipo puede ir a tirones un rato."
+                                        TextWrapping="Wrap" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel
+                                Grid.Column="2"
+                                Margin="16,0,0,0"
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal">
+                                <ui:ProgressRing
+                                    Width="16"
+                                    Height="16"
+                                    Margin="0,0,10,0"
+                                    IsIndeterminate="True"
+                                    Visibility="{Binding EnMarcha, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                <ui:Button
+                                    MinWidth="96"
+                                    AutomationProperties.Name="{Binding Titulo, Mode=OneTime}"
+                                    Command="{Binding Ejecutar, Mode=OneTime}"
+                                    Content="{Binding TextoBoton, Mode=OneTime}"
+                                    ToolTip="{Binding Titulo, Mode=OneTime}" />
+                            </StackPanel>
+                        </Grid>
+                    </ui:Card>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock
+            Margin="0,8,0,0"
+            Style="{StaticResource TextoPequeno}"
+            Text="{Binding TextoUltimoResultado, Mode=OneWay}"
+            Visibility="{Binding HayUltimoResultado, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+
+        <!--  ═════════════════════════ Apps de inicio (opción M7) ═════════════════════════  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Apps que se abren al iniciar Windows" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Lo mismo que la opción M7 de la consola. Apagar una app no la desinstala ni la borra de la lista: solo deja de abrirse sola. Es el mismo interruptor que usa el Administrador de tareas." />
+
+        <ui:InfoBar
+            Title="Windows no dice cuál es tu antivirus."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding NoSeSabeElAntivirus, Mode=OneWay}"
+            Message="Por si fuera una de estas apps, desde aquí no se apaga ninguna. Si quieres apagar alguna, hazlo tú: Ctrl + Mayús + Esc > Aplicaciones de arranque."
+            Severity="Warning" />
+        <ui:InfoBar
+            Title="No se puede cambiar nada en este equipo."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayMotivoParaNoCambiar, Mode=OneWay}"
+            Message="{Binding TextoMotivoParaNoCambiar, Mode=OneWay}"
+            Severity="Warning" />
+        <ui:InfoBar
+            Title="No he podido leer las apps de inicio."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayErrorApps, Mode=OneWay}"
+            Message="{Binding TextoErrorApps, Mode=OneWay}"
+            Severity="Error" />
+
+        <!--  Los botones (pasan a otra línea si la ventana es estrecha) y lo que hay pendiente  -->
+        <WrapPanel Orientation="Horizontal">
+            <ui:Button
+                Margin="0,0,8,8"
+                Appearance="Primary"
+                Command="{Binding Aplicar, Mode=OneTime}"
+                Content="{Binding TextoAplicar, Mode=OneWay}">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Checkmark24" />
+                </ui:Button.Icon>
+            </ui:Button>
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding Descartar, Mode=OneTime}"
+                Content="Descartar cambios">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="ArrowUndo24" />
+                </ui:Button.Icon>
+            </ui:Button>
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding VolverALeer, Mode=OneTime}"
+                Content="Volver a leer">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="ArrowSync24" />
+                </ui:Button.Icon>
+            </ui:Button>
+        </WrapPanel>
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoPequeno}"
+            Text="{Binding TextoPendientes, Mode=OneWay}" />
+
+        <!--  Mientras se lee la lista  -->
+        <StackPanel
+            Margin="0,0,0,12"
+            Orientation="Horizontal"
+            Visibility="{Binding CargandoApps, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:ProgressRing
+                Width="20"
+                Height="20"
+                IsIndeterminate="True" />
+            <TextBlock
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource TextoSecundario}"
+                Text="Buscando las apps de inicio y cuál es tu antivirus. Puede tardar unos segundos…" />
+        </StackPanel>
+
+        <ui:Card Margin="{StaticResource EspacioEntreTarjetas}" Visibility="{Binding SinApps, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon
+                    Margin="0,0,12,0"
+                    VerticalAlignment="Center"
+                    FontSize="20"
+                    Foreground="{DynamicResource SystemFillColorSuccessBrush}"
+                    Symbol="CheckmarkCircle24" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Text="No hay ninguna app que se abra sola al iniciar Windows."
+                    TextWrapping="Wrap" />
+            </Grid>
+        </ui:Card>
+
+        <ItemsControl
+            Focusable="False"
+            IsTabStop="False"
+            ItemsSource="{Binding Apps, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type modelos:MemoriaYAppsFila}">
+                    <ui:Card Margin="0,0,0,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon
+                                Grid.Column="0"
+                                Margin="0,0,16,0"
+                                VerticalAlignment="Center"
+                                FontSize="24"
+                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                Symbol="{Binding Icono, Mode=OneTime}" />
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock
+                                    FontWeight="SemiBold"
+                                    Text="{Binding Nombre, Mode=OneTime}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    Style="{StaticResource TextoPequeno}"
+                                    Text="{Binding TextoOrigen, Mode=OneTime}" />
+
+                                <!--  RAM que usa ahora: la barra la compara con la app que más usa  -->
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar
+                                        Grid.Column="0"
+                                        Width="120"
+                                        Height="6"
+                                        Margin="0,0,10,0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="RAM de esta app comparada con la que más usa"
+                                        Foreground="{DynamicResource PincelMemoriaEnUso}"
+                                        Maximum="100"
+                                        Minimum="0"
+                                        Visibility="{Binding TieneRam, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}"
+                                        Value="{Binding ProporcionRam, Mode=OneTime}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Text="{Binding TextoMemoria, Mode=OneTime}"
+                                        TextWrapping="Wrap" />
+                                </Grid>
+
+                                <!--  Por qué no se apaga desde aquí (protegidas) o dónde se cambia (Tienda)  -->
+                                <Grid Margin="0,6,0,0" Visibility="{Binding HayMotivo, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ui:SymbolIcon
+                                        VerticalAlignment="Top"
+                                        FontSize="16"
+                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                        Symbol="{Binding IconoMotivo, Mode=OneTime}" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Margin="6,0,0,0"
+                                        Style="{StaticResource TextoPequeno}"
+                                        Text="{Binding TextoMotivo, Mode=OneTime}" />
+                                </Grid>
+
+                                <ui:Button
+                                    Margin="0,8,0,0"
+                                    HorizontalAlignment="Left"
+                                    Command="{Binding AbrirConfiguracion, Mode=OneTime}"
+                                    Content="Abrir en Configuración"
+                                    Visibility="{Binding EsDeLaTienda, Mode=OneTime, Converter={StaticResource VisibleSiVerdadero}}">
+                                    <ui:Button.Icon>
+                                        <ui:SymbolIcon Symbol="Open24" />
+                                    </ui:Button.Icon>
+                                </ui:Button>
+
+                                <ContentControl
+                                    Margin="0,8,0,0"
+                                    Content="{Binding TextoPendiente, Mode=OneWay}"
+                                    Style="{StaticResource InsigniaPendiente}"
+                                    Visibility="{Binding Cambiada, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                            </StackPanel>
+
+                            <ui:ToggleSwitch
+                                Grid.Column="2"
+                                Margin="16,0,0,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                AutomationProperties.Name="{Binding TextoInterruptor, Mode=OneTime}"
+                                IsChecked="{Binding Activada, Mode=TwoWay}"
+                                IsEnabled="{Binding SePuedeCambiar, Mode=OneTime}"
+                                LabelPosition="Left"
+                                OffContent="No se abre sola"
+                                OnContent="Se abre sola" />
+                        </Grid>
+                    </ui:Card>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TextBlock
+            Margin="0,8,0,0"
+            Style="{StaticResource TextoPequeno}"
+            Text="{Binding TextoMedido, Mode=OneWay}"
+            Visibility="{Binding HayApps, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+
+        <!--  Los detalles, plegados para no llenar la página de texto  -->
+        <ui:CardExpander Margin="0,16,0,0">
+            <ui:CardExpander.Icon>
+                <ui:SymbolIcon Symbol="QuestionCircle24" />
+            </ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="Qué ganas, qué pierdes y qué significa cada cosa"
+                        TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource TextoPequeno}" Text="Para leer con calma antes de apagar nada." />
+                </StackPanel>
+            </ui:CardExpander.Header>
+            <!--  Entre dos Run en líneas distintas WPF ya pone un espacio: por eso los títulos acaban en «:» sin espacio  -->
+            <StackPanel>
+                <TextBlock TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Qué ganas:" />
+                    <Run Text="al encender hay menos programas arrancando a la vez y queda más memoria libre. Cuánto se nota depende de cada app." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Qué pierdes:" />
+                    <Run Text="lo que esa app hacía sola no pasará hasta que la abras tú: una de mensajes no te avisará y una de copias de seguridad no copiará." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Protegidas:" />
+                    <Run Text="el antivirus, los controladores (los programas del sonido, la pantalla, el teclado o el ratón) y las piezas de Windows no se apagan desde aquí, para no dejar el equipo sin protección o sin algo que necesita. Si aun así quieres cambiar una, hazlo tú: Ctrl + Mayús + Esc > Aplicaciones de arranque." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Apps de la Tienda:" />
+                    <Run Text="Windows las guarda de otra forma y el programa solo puede enseñarlas. Se cambian en Configuración > Aplicaciones > Inicio (el botón «Abrir en Configuración» te lleva allí)." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Desde dónde se abren:" />
+                    <Run Text="el Registro es la lista de ajustes de Windows, y la carpeta Inicio es una carpeta con accesos directos que Windows abre al iniciar sesión. «Todas las cuentas» quiere decir que el cambio vale para todas las personas que usan este equipo." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="WebView2:" />
+                    <Run Text="la pieza de Windows con la que muchas apps enseñan páginas web dentro de su ventana. La memoria que usa se cuenta como de la app que la abre." />
+                </TextBlock>
+                <TextBlock Margin="0,8,0,0" TextWrapping="Wrap">
+                    <Run FontWeight="SemiBold" Text="Deshacer:" />
+                    <Run Text="antes de cambiar nada se guarda una copia de cómo estaba, y la primera vez se crea además un punto de restauración de Windows (una copia del sistema para poder volver atrás). Para deshacerlo, vuelve a mover el interruptor y aplica, o usa «Deshacer (H)» en «Medir y revisar»." />
+                </TextBlock>
+            </StackPanel>
+        </ui:CardExpander>
+    </StackPanel>
+</Page>

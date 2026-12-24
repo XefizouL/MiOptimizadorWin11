@@ -1,0 +1,396 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaLimpieza"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+
+        <!--  La insignia de estado de cada tarjeta: el punto cambia de color según cómo va (el texto dice lo mismo)  -->
+        <Style
+            x:Key="LimpiarInsignia"
+            BasedOn="{StaticResource InsigniaBase}"
+            TargetType="ContentControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tono, Mode=OneWay}" Value="Verde">
+                    <Setter Property="Background" Value="{StaticResource PincelSemaforoVerdeFondo}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PincelSemaforoVerde}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono, Mode=OneWay}" Value="Amarillo">
+                    <Setter Property="Background" Value="{StaticResource PincelSemaforoAmarilloFondo}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tono, Mode=OneWay}" Value="Azul">
+                    <Setter Property="Background" Value="{StaticResource PincelSemaforoInfoFondo}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PincelSemaforoInfo}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--
+            Una tarjeta por limpieza. Arriba: qué es, cuánto se puede liberar y su casilla. Al desplegarla: qué se gana, qué
+            se pierde y lo que se ha encontrado (las mismas líneas que la vista previa de la consola).
+        -->
+        <DataTemplate x:Key="LimpiarPlantillaTarjeta" DataType="{x:Type modelos:LimpiarTarjeta}">
+            <ui:CardExpander Margin="{StaticResource EspacioEntreTarjetas}" AutomationProperties.Name="{Binding Titulo, Mode=OneTime}">
+                <ui:CardExpander.Header>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ui:SymbolIcon
+                            Grid.Column="0"
+                            Margin="0,0,14,0"
+                            VerticalAlignment="Center"
+                            FontSize="24"
+                            Symbol="{Binding Icono, Mode=OneTime}" />
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="14"
+                                FontWeight="SemiBold"
+                                Text="{Binding Titulo, Mode=OneTime}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                FontSize="12"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="{Binding Descripcion, Mode=OneTime}" />
+                            <Grid Margin="0,6,0,0" Visibility="{Binding VerAviso, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ui:SymbolIcon
+                                    Grid.Column="0"
+                                    Margin="0,1,6,0"
+                                    VerticalAlignment="Top"
+                                    FontSize="14"
+                                    Foreground="{StaticResource PincelSemaforoAmarillo}"
+                                    Symbol="Warning16"
+                                    Visibility="{Binding AvisoEsProblema, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                <ui:SymbolIcon
+                                    Grid.Column="0"
+                                    Margin="0,1,6,0"
+                                    VerticalAlignment="Top"
+                                    FontSize="14"
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Symbol="Info16"
+                                    Visibility="{Binding AvisoEsNota, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    FontSize="12"
+                                    Text="{Binding TextoAviso, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!--  Midiendo, cuánto se puede liberar o cómo está; en la de DISM, además, «Analizar»  -->
+                        <StackPanel
+                            Grid.Column="2"
+                            Margin="16,0,12,0"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal">
+                            <StackPanel
+                                VerticalAlignment="Center"
+                                Orientation="Horizontal"
+                                Visibility="{Binding Midiendo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                <ui:ProgressRing
+                                    Width="16"
+                                    Height="16"
+                                    IsIndeterminate="True" />
+                                <TextBlock
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="{Binding TextoMidiendo, Mode=OneTime}" />
+                            </StackPanel>
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                FontSize="16"
+                                FontWeight="SemiBold"
+                                Text="{Binding TextoTamano, Mode=OneWay}"
+                                Visibility="{Binding VerTamano, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                            <ContentControl
+                                Content="{Binding TextoEstado, Mode=OneWay}"
+                                Style="{StaticResource LimpiarInsignia}"
+                                Visibility="{Binding VerEstado, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                            <ui:Button
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center"
+                                Command="{Binding Analizar, Mode=OneTime}"
+                                Content="{Binding TextoAnalizar, Mode=OneWay}"
+                                ToolTip="Le pregunta a Windows cuánto ocupan y si conviene limpiarlas. Tarda unos minutos y no cambia nada."
+                                Visibility="{Binding VerAnalizar, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                <ui:Button.Icon>
+                                    <ui:SymbolIcon Symbol="Search24" />
+                                </ui:Button.Icon>
+                            </ui:Button>
+                        </StackPanel>
+
+                        <CheckBox
+                            Grid.Column="3"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding NombreParaLectores, Mode=OneTime}"
+                            Content="Incluir"
+                            IsChecked="{Binding Elegida, Mode=TwoWay}"
+                            IsEnabled="{Binding SePuedeElegir, Mode=OneWay}" />
+                    </Grid>
+                </ui:CardExpander.Header>
+
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <ui:SymbolIcon
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Top"
+                            FontSize="20"
+                            Foreground="{StaticResource PincelSemaforoVerde}"
+                            Symbol="CheckmarkCircle24" />
+                        <StackPanel Grid.Row="0" Grid.Column="1">
+                            <TextBlock FontWeight="SemiBold" Text="Lo que ganas" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="{Binding Ganas, Mode=OneTime}" />
+                        </StackPanel>
+                        <ui:SymbolIcon
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Margin="0,12,10,0"
+                            VerticalAlignment="Top"
+                            FontSize="20"
+                            Foreground="{StaticResource PincelSemaforoAmarillo}"
+                            Symbol="Warning24" />
+                        <StackPanel
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Margin="0,12,0,0">
+                            <TextBlock FontWeight="SemiBold" Text="Lo que pierdes" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="{Binding Pierdes, Mode=OneTime}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <StackPanel Margin="30,16,0,0" Visibility="{Binding VerDetalle, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <TextBlock FontWeight="SemiBold" Text="Lo que se ha encontrado" />
+                        <ItemsControl
+                            Margin="0,4,0,0"
+                            Focusable="False"
+                            ItemsSource="{Binding Detalle, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock
+                                        Margin="0,2,0,0"
+                                        FontSize="12"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="{Binding Mode=OneTime, StringFormat='• {0}'}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </ui:CardExpander>
+        </DataTemplate>
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Limpieza" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Recupera espacio en el disco borrando lo que Windows y los programas ya no necesitan. Sirve para tener más espacio, no para que el equipo vaya más rápido." />
+
+        <!--  Avisos: solo se ven cuando hace falta, salvo el último  -->
+        <ui:InfoBar
+            Title="Sin carpeta de datos no se borra nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaCarpeta, Mode=OneWay}"
+            Message="{Binding TextoProblemaCarpeta, Mode=OneWay}"
+            Severity="Error" />
+        <ui:InfoBar
+            Title="Este programa solo hace cambios en Windows 11."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding NoEsWindows11, Mode=OneWay}"
+            Message="Puedes ver cuánto ocupa cada cosa y usar la simulación, pero no se borrará nada en este equipo."
+            Severity="Warning" />
+        <ui:InfoBar
+            Title="No he podido leer los datos de tu equipo."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayError, Mode=OneWay}"
+            Message="{Binding TextoError, Mode=OneWay}"
+            Severity="Error" />
+        <ui:InfoBar
+            Title="Lo que se borra no se puede recuperar."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="True"
+            Message="No va a la papelera y no se guarda copia. Windows vuelve a descargar lo que necesite y los juegos vuelven a preparar sus gráficos, así que al principio pueden ir a tirones."
+            Severity="Informational" />
+
+        <!--  Lo marcado y los botones  -->
+        <Border
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            Padding="16"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon
+                        Grid.Column="0"
+                        Margin="0,0,14,0"
+                        VerticalAlignment="Center"
+                        FontSize="24"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Symbol="Storage24" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Text="{Binding TextoSeleccion, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            FontSize="12"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="{Binding TextoMedido, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="2"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <ui:Button
+                            Command="{Binding VolverAMedir, Mode=OneTime}"
+                            Content="Volver a medir"
+                            ToolTip="Mide otra vez cuánto ocupa cada cosa. No borra nada.">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="ArrowClockwise24" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <ui:Button
+                            Margin="8,0,0,0"
+                            Appearance="Primary"
+                            Command="{Binding LimpiarSeleccion, Mode=OneTime}"
+                            Content="{Binding TextoBotonLimpiar, Mode=OneWay}"
+                            ToolTip="Abre la vista previa con lo marcado. No se borra nada hasta que lo confirmes allí.">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="Broom24" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+                <TextBlock
+                    Margin="38,12,0,0"
+                    FontSize="12"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Antes de borrar se abre una vista previa con lo que se va a borrar y el aviso de cada limpieza. No se borra nada hasta que lo confirmes allí." />
+                <Grid Margin="38,8,0,0" Visibility="{Binding Simulacion, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon
+                        Grid.Column="0"
+                        Margin="0,1,6,0"
+                        VerticalAlignment="Top"
+                        FontSize="14"
+                        Foreground="{StaticResource PincelSemaforoInfo}"
+                        Symbol="Beaker16" />
+                    <TextBlock
+                        Grid.Column="1"
+                        FontSize="12"
+                        FontWeight="SemiBold"
+                        Text="Simulación encendida: verás lo que se borraría, pero no se borrará nada."
+                        TextWrapping="Wrap" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!--  Las cuatro limpiezas rápidas: se miden al abrir la página  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Archivos que se pueden borrar" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Se mide al abrir esta sección. Despliega cada tarjeta para ver qué ganas, qué pierdes y lo que se ha encontrado." />
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource LimpiarPlantillaTarjeta}"
+            ItemsSource="{Binding Tarjetas, Mode=OneTime}" />
+
+        <!--  DISM: solo si se pide, porque mirarlo tarda minutos  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Piezas antiguas de Windows" />
+        <ContentPresenter Content="{Binding Componentes, Mode=OneTime}" ContentTemplate="{StaticResource LimpiarPlantillaTarjeta}" />
+
+        <!--  Lo que esta página no toca  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Lo demás lo decides tú" />
+        <Border
+            Padding="16"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon
+                    Grid.Column="0"
+                    Margin="0,0,14,0"
+                    VerticalAlignment="Center"
+                    FontSize="24"
+                    Symbol="Settings24" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Text="Almacenamiento de Windows" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        FontSize="12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Esta página no toca la papelera, la carpeta Descargas ni tus archivos personales. Para verlos y decidir tú qué borrar, abre Almacenamiento en la Configuración de Windows." />
+                </StackPanel>
+                <ui:Button
+                    Grid.Column="2"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Command="{Binding AbrirAlmacenamiento, Mode=OneTime}"
+                    Content="Abrir Almacenamiento">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="Open24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+            </Grid>
+        </Border>
+    </StackPanel>
+</Page>

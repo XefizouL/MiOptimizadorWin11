@@ -1,0 +1,482 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaSeguridad"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+        <modelos:SeguridadPincel x:Key="PincelDeColor" />
+        <!--  Letra de ancho fijo para las listas (puertos y programas de inicio): las rutas se leen mejor  -->
+        <FontFamily x:Key="LetraFija">Cascadia Mono, Consolas, Courier New</FontFamily>
+
+        <!--  Una frase del detalle, con viñeta  -->
+        <DataTemplate x:Key="PlantillaParrafo">
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="•" />
+                <TextBlock
+                    Grid.Column="1"
+                    Text="{Binding Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+
+        <!--  Una línea de la lista de puertos o de programas de inicio, con su punto de color  -->
+        <DataTemplate x:Key="PlantillaLinea" DataType="{x:Type modelos:SeguridadLinea}">
+            <Grid Margin="0,2,0,2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Ellipse
+                    Width="8"
+                    Height="8"
+                    Margin="0,5,0,0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Fill="{Binding Color, Mode=OneWay, Converter={StaticResource PincelDeColor}}" />
+                <TextBlock
+                    Grid.Column="1"
+                    FontFamily="{StaticResource LetraFija}"
+                    FontSize="12"
+                    Text="{Binding Texto, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </DataTemplate>
+
+        <!--  Un punto de la auditoría: cabecera con estado y, al desplegar, el detalle, el consejo y el enlace  -->
+        <DataTemplate x:Key="PlantillaPunto" DataType="{x:Type modelos:SeguridadPunto}">
+            <ui:CardExpander
+                Margin="0,0,0,4"
+                AutomationProperties.Name="{Binding NombreAccesible, Mode=OneWay}"
+                IsExpanded="{Binding Abierto, Mode=TwoWay}">
+                <ui:CardExpander.Icon>
+                    <ui:SymbolIcon
+                        FontSize="20"
+                        Filled="True"
+                        Foreground="{Binding Color, Mode=OneWay, Converter={StaticResource PincelDeColor}}"
+                        Symbol="{Binding Icono, Mode=OneWay}" />
+                </ui:CardExpander.Icon>
+                <ui:CardExpander.Header>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="{Binding Titulo, Mode=OneWay}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="0,2,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="{Binding Resumen, Mode=OneWay}" />
+                        </StackPanel>
+                        <!--  El estado también en palabras: no depende solo del color  -->
+                        <ContentControl
+                            Grid.Column="1"
+                            Margin="12,0,8,0"
+                            Background="{Binding Color, Mode=OneWay, Converter={StaticResource PincelDeColor}, ConverterParameter=Fondo}"
+                            BorderBrush="{Binding Color, Mode=OneWay, Converter={StaticResource PincelDeColor}}"
+                            Content="{Binding Etiqueta, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}" />
+                    </Grid>
+                </ui:CardExpander.Header>
+
+                <StackPanel Margin="34,0,0,0">
+                    <ItemsControl
+                        Focusable="False"
+                        ItemTemplate="{StaticResource PlantillaParrafo}"
+                        ItemsSource="{Binding Parrafos, Mode=OneWay}"
+                        Visibility="{Binding HayParrafos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+
+                    <Border
+                        Margin="0,2,0,10"
+                        Padding="12,8,12,8"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{Binding HayLista, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <ItemsControl
+                            Focusable="False"
+                            ItemTemplate="{StaticResource PlantillaLinea}"
+                            ItemsSource="{Binding Lista, Mode=OneWay}" />
+                    </Border>
+
+                    <Border
+                        Margin="0,2,0,10"
+                        Padding="12,10,12,10"
+                        Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                        CornerRadius="6"
+                        Visibility="{Binding HayConsejo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Top"
+                                FontSize="18"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                Symbol="Lightbulb24" />
+                            <StackPanel Grid.Column="1">
+                                <TextBlock FontWeight="SemiBold" Text="Consejo" />
+                                <TextBlock
+                                    Margin="0,2,0,0"
+                                    Text="{Binding Consejo, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!--  Solo abre la página oficial de Windows: allí decide la persona  -->
+                    <Grid Margin="0,2,0,0" Visibility="{Binding HayEnlace, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:Button
+                            AutomationProperties.Name="{Binding NombreBotonAbrir, Mode=OneWay}"
+                            Command="{Binding Abrir, Mode=OneWay}"
+                            Content="Abrir en Windows"
+                            ToolTip="Abre la página oficial de Windows. Allí decides tú: este programa no cambia nada.">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="Open24" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <TextBlock
+                            Grid.Column="1"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="{Binding TextoEnlace, Mode=OneWay}" />
+                    </Grid>
+
+                    <TextBlock
+                        Style="{StaticResource TextoSecundario}"
+                        Text="No hay más detalles sobre este punto."
+                        Visibility="{Binding SinMasDetalles, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                </StackPanel>
+            </ui:CardExpander>
+        </DataTemplate>
+
+        <!--  Un área (Antivirus, Red…): título con icono, de qué trata y sus puntos  -->
+        <DataTemplate x:Key="PlantillaArea" DataType="{x:Type modelos:SeguridadArea}">
+            <StackPanel>
+                <Grid Margin="0,24,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon
+                        Margin="0,0,10,0"
+                        VerticalAlignment="Center"
+                        FontSize="22"
+                        Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                        Symbol="{Binding Icono, Mode=OneWay}" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Margin="0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoEncabezadoSeccion}"
+                        Text="{Binding Nombre, Mode=OneWay}" />
+                </Grid>
+                <TextBlock
+                    Margin="0,0,0,10"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="{Binding Descripcion, Mode=OneWay}"
+                    Visibility="{Binding HayDescripcion, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                <ItemsControl
+                    Focusable="False"
+                    ItemTemplate="{StaticResource PlantillaPunto}"
+                    ItemsSource="{Binding Puntos, Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Seguridad" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Cómo está protegido tu equipo, explicado con palabras sencillas, y qué conviene revisar." />
+
+        <!--  Avisos  -->
+        <ui:InfoBar
+            Title="Solo lectura: esta página no cambia nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="True"
+            Message="Solo mira cómo está protegido el equipo. Para cambiar algo, «Abrir en Windows» te lleva a la página oficial de Windows, y allí decides tú."
+            Severity="Informational" />
+        <ui:InfoBar
+            Title="Simulación encendida."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding SimulacionEncendida, Mode=OneWay}"
+            Message="Esta página funciona igual, porque solo mira. «Guardar informe» sí crea el archivo que elijas, pero no cambia nada de Windows."
+            Severity="Informational" />
+        <ui:InfoBar
+            Title="No se ha podido revisar la seguridad."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayError, Mode=OneWay}"
+            Message="{Binding TextoError, Mode=OneWay}"
+            Severity="Error" />
+
+        <!--  Mientras llega la primera revisión  -->
+        <StackPanel
+            Margin="0,4,0,12"
+            Orientation="Horizontal"
+            Visibility="{Binding EstaCargando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:ProgressRing
+                Width="24"
+                Height="24"
+                IsIndeterminate="True" />
+            <TextBlock
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource TextoSecundario}"
+                Text="Revisando la seguridad del equipo. Tarda unos segundos…" />
+        </StackPanel>
+
+        <!--  La puntuación, con su semáforo, y abajo qué significa cada color  -->
+        <ui:Card
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            Padding="20,18,20,18"
+            Visibility="{Binding HayDatos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:Card.Footer>
+                <StackPanel>
+                    <TextBlock FontWeight="SemiBold" Text="Qué significa cada color" />
+                    <UniformGrid Margin="0,8,0,0" Columns="2">
+                        <Grid Margin="0,0,16,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Fill="{StaticResource PincelSemaforoVerde}" />
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap">
+                                <Run FontWeight="SemiBold" Text="Verde: " /><Run Text="está bien, no hace falta hacer nada." />
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="0,0,16,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Fill="{StaticResource PincelSemaforoAmarillo}" />
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap">
+                                <Run FontWeight="SemiBold" Text="Amarillo: " /><Run Text="conviene mirarlo, pero no es un peligro inmediato." />
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="0,0,16,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Fill="{StaticResource PincelSemaforoRojo}" />
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap">
+                                <Run FontWeight="SemiBold" Text="Rojo: " /><Run Text="hay un riesgo, conviene arreglarlo pronto." />
+                            </TextBlock>
+                        </Grid>
+                        <Grid Margin="0,0,16,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="18" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Ellipse
+                                Width="10"
+                                Height="10"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Fill="{StaticResource PincelSemaforoSinDatos}" />
+                            <TextBlock Grid.Column="1" TextWrapping="Wrap">
+                                <Run FontWeight="SemiBold" Text="Gris: " /><Run Text="solo informa, o no se ha podido comprobar." />
+                            </TextBlock>
+                        </Grid>
+                    </UniformGrid>
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="La puntuación cuenta lo que está bien y la mitad de lo que conviene revisar; lo gris no cuenta. Esta revisión mira cómo está configurada la protección de Windows: no busca virus ni sustituye al antivirus." />
+                </StackPanel>
+            </ui:Card.Footer>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!--  El anillo: se llena según la puntuación, con el color del semáforo  -->
+                <Grid
+                    Width="96"
+                    Height="96"
+                    VerticalAlignment="Top">
+                    <Ellipse
+                        Stroke="{DynamicResource ControlStrongStrokeColorDisabledBrush}"
+                        StrokeThickness="12"
+                        Visibility="{Binding SinNota, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                    <ui:ProgressRing
+                        Width="96"
+                        Height="96"
+                        CoverRingStroke="{DynamicResource ControlStrongStrokeColorDisabledBrush}"
+                        Foreground="{Binding ColorPuntuacion, Mode=OneWay, Converter={StaticResource PincelDeColor}}"
+                        IsIndeterminate="False"
+                        Progress="{Binding Puntuacion, Mode=OneWay}"
+                        Visibility="{Binding HayNota, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="28"
+                            FontWeight="SemiBold"
+                            Text="{Binding TextoNota, Mode=OneWay}" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="12"
+                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                            Text="{Binding TextoDe100, Mode=OneWay}" />
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel
+                    Grid.Column="1"
+                    Margin="20,0,0,0"
+                    VerticalAlignment="Center">
+                    <TextBlock
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Text="Puntuación de seguridad"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoPuntuacion, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,10,0,0"
+                        Text="{Binding TextoQueHacer, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <WrapPanel Margin="0,12,0,0">
+                        <ContentControl
+                            Margin="0,0,8,6"
+                            Background="{StaticResource PincelSemaforoVerdeFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoVerde}"
+                            Content="{Binding TextoVerdes, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}" />
+                        <ContentControl
+                            Margin="0,0,8,6"
+                            Background="{StaticResource PincelSemaforoAmarilloFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoAmarillo}"
+                            Content="{Binding TextoAmarillos, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}" />
+                        <ContentControl
+                            Margin="0,0,8,6"
+                            Background="{StaticResource PincelSemaforoRojoFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoRojo}"
+                            Content="{Binding TextoRojos, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}" />
+                        <ContentControl
+                            Margin="0,0,8,6"
+                            Background="{StaticResource PincelSemaforoSinDatosFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoSinDatos}"
+                            Content="{Binding TextoSinComprobar, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}"
+                            Visibility="{Binding HaySinComprobar, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                        <ContentControl
+                            Margin="0,0,8,6"
+                            Background="{StaticResource PincelSemaforoSinDatosFondo}"
+                            BorderBrush="{StaticResource PincelSemaforoSinDatos}"
+                            Content="{Binding TextoInformativos, Mode=OneWay}"
+                            Style="{StaticResource InsigniaBase}"
+                            Visibility="{Binding HayInformativos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                    </WrapPanel>
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        FontSize="12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoRevision, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+        </ui:Card>
+
+        <!--  Botones: repetir la revisión y guardar el informe  -->
+        <WrapPanel Margin="0,4,0,0">
+            <ui:Button
+                Margin="0,0,8,8"
+                Appearance="Primary"
+                Command="{Binding VolverARevisar, Mode=OneWay}"
+                Content="Volver a revisar (A)"
+                ToolTip="Repite la auditoría. Solo lee: no cambia nada.">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="ArrowClockwise24" />
+                </ui:Button.Icon>
+            </ui:Button>
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding GuardarMarkdown, Mode=OneWay}"
+                Content="Guardar informe (.md)"
+                ToolTip="Markdown: texto con títulos y listas, que se lee bien en muchos editores.">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="Save24" />
+                </ui:Button.Icon>
+            </ui:Button>
+            <ui:Button
+                Margin="0,0,8,8"
+                Command="{Binding GuardarTexto, Mode=OneWay}"
+                Content="Guardar informe (.txt)"
+                ToolTip="Texto normal: se abre con el Bloc de notas.">
+                <ui:Button.Icon>
+                    <ui:SymbolIcon Symbol="DocumentText24" />
+                </ui:Button.Icon>
+            </ui:Button>
+            <StackPanel
+                Margin="4,0,0,8"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Visibility="{Binding RevisandoDeNuevo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                <ui:ProgressRing
+                    Width="16"
+                    Height="16"
+                    IsIndeterminate="True" />
+                <TextBlock
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Revisando…" />
+            </StackPanel>
+        </WrapPanel>
+        <TextBlock Style="{StaticResource TextoSecundario}" Text="El informe no lleva contraseñas, ni el nombre del equipo ni el de tu cuenta: tu carpeta personal aparece como %&#x2060;USERPROFILE&#x2060;%. El .md (Markdown) es texto con títulos y listas; el .txt es texto normal, para el Bloc de notas." />
+
+        <!--  Los puntos, por áreas, en el mismo orden que la consola  -->
+        <ItemsControl
+            Focusable="False"
+            ItemTemplate="{StaticResource PlantillaArea}"
+            ItemsSource="{Binding Areas, Mode=OneWay}" />
+    </StackPanel>
+</Page>

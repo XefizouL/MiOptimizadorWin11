@@ -1,0 +1,486 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaInicio"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+
+        <!--  Cuántas tarjetas caben por fila según el ancho de la ventana  -->
+        <modelos:InicioColumnasSegunAncho
+            x:Key="ColumnasDeTarjetas"
+            AnchoMinimo="290"
+            MaximoDeColumnas="3" />
+        <modelos:InicioColumnasSegunAncho
+            x:Key="ColumnasDePerfiles"
+            AnchoMinimo="360"
+            MaximoDeColumnas="2" />
+
+        <!--  Tarjeta con el aspecto de las de Configuración de Windows 11  -->
+        <Style x:Key="Tarjeta" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Margin" Value="0,0,12,12" />
+        </Style>
+
+        <Style x:Key="IconoDeTarjeta" TargetType="{x:Type ui:SymbolIcon}">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+
+        <Style x:Key="TituloDeTarjeta" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="DatoDeTarjeta" TargetType="{x:Type TextBlock}">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,12,0,0" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!--  Texto secundario que no ocupa sitio cuando está vacío  -->
+        <Style
+            x:Key="DetalleDeTarjeta"
+            BasedOn="{StaticResource TextoSecundario}"
+            TargetType="{x:Type TextBlock}">
+            <Setter Property="Margin" Value="0,4,0,0" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+                <Trigger Property="Text" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--  Punto del semáforo. El color sale de Tag: Verde, Amarillo, Rojo, Info o SinDatos  -->
+        <Style x:Key="PuntoSemaforo" TargetType="{x:Type Ellipse}">
+            <Setter Property="Width" Value="10" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Fill" Value="{StaticResource PincelSemaforoSinDatos}" />
+            <Style.Triggers>
+                <Trigger Property="Tag" Value="Verde">
+                    <Setter Property="Fill" Value="{StaticResource PincelSemaforoVerde}" />
+                </Trigger>
+                <Trigger Property="Tag" Value="Amarillo">
+                    <Setter Property="Fill" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </Trigger>
+                <Trigger Property="Tag" Value="Rojo">
+                    <Setter Property="Fill" Value="{StaticResource PincelSemaforoRojo}" />
+                </Trigger>
+                <Trigger Property="Tag" Value="Info">
+                    <Setter Property="Fill" Value="{StaticResource PincelSemaforoInfo}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Inicio" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Cómo es tu equipo, cómo están su copia de seguridad y su seguridad, y los dos perfiles recomendados." />
+
+        <!--  La simulación: el interruptor está arriba, en la ventana; aquí solo se explica  -->
+        <Grid Margin="0,-6,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ui:SymbolIcon
+                Margin="0,1,8,0"
+                VerticalAlignment="Top"
+                FontSize="16"
+                Symbol="Eye20">
+                <ui:SymbolIcon.Style>
+                    <Style TargetType="{x:Type ui:SymbolIcon}">
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Simulacion, Mode=OneWay}" Value="True">
+                                <Setter Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ui:SymbolIcon.Style>
+            </ui:SymbolIcon>
+            <TextBlock
+                Grid.Column="1"
+                Style="{StaticResource TextoSecundario}"
+                Text="{Binding TextoSimulacion, Mode=OneWay}" />
+        </Grid>
+
+        <!--  Mientras se lee el equipo  -->
+        <StackPanel
+            Margin="0,0,0,16"
+            Orientation="Horizontal"
+            Visibility="{Binding EstaCargando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:ProgressRing
+                Width="20"
+                Height="20"
+                IsIndeterminate="{Binding EstaCargando, Mode=OneWay}" />
+            <TextBlock
+                Margin="10,0,0,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource TextoSecundario}"
+                Text="Leyendo los datos de tu equipo. Puede tardar unos segundos…" />
+        </StackPanel>
+
+        <!--  Avisos: solo se ven cuando hace falta  -->
+        <ui:InfoBar
+            Title="Sin carpeta de datos no se cambia nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaCarpeta, Mode=OneWay}"
+            Message="{Binding TextoProblemaCarpeta, Mode=OneWay}"
+            Severity="Error" />
+        <ui:InfoBar
+            Title="{Binding TextoMotivo, Mode=OneWay}"
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayMotivo, Mode=OneWay}"
+            Message="Puedes ver los datos y usar la simulación, pero no se cambiará nada en este equipo."
+            Severity="Warning" />
+
+        <!--  Lo mismo que un aviso de WPF-UI, pero con botón (el InfoBar de WPF-UI no admite contenido)  -->
+        <Border
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            Padding="16,12"
+            Background="{DynamicResource InfoBarWarningSeverityBackgroundBrush}"
+            BorderBrush="{DynamicResource InfoBarWarningSeverityBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource ControlCornerRadius}"
+            Visibility="{Binding HayAjustesCambiados, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon
+                    Margin="0,2,14,0"
+                    VerticalAlignment="Top"
+                    Filled="True"
+                    FontSize="16"
+                    Foreground="{DynamicResource InfoBarWarningSeverityIconBackground}"
+                    Symbol="ErrorCircle24" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{Binding TituloAjustesCambiados, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Text="Suele pasar después de una actualización de Windows. Puedes ver cuáles son y, si quieres, volver a ponerlos."
+                        TextWrapping="Wrap" />
+                </StackPanel>
+                <ui:Button
+                    Grid.Column="2"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Command="{Binding IrARevisar, Mode=OneWay}"
+                    Content="Revisar y reponer (U)">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="ArrowSync24" />
+                    </ui:Button.Icon>
+                </ui:Button>
+            </Grid>
+        </Border>
+
+        <ui:InfoBar
+            Title="{Binding TituloProblemaRevision, Mode=OneWay}"
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaRevision, Mode=OneWay}"
+            Message="{Binding TextoProblemaRevision, Mode=OneWay}"
+            Severity="Warning" />
+        <ui:InfoBar
+            Title="El permiso de administrador es de otra cuenta."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayOtraCuenta, Mode=OneWay}"
+            Message="{Binding TextoOtraCuenta, Mode=OneWay}"
+            Severity="Informational" />
+        <ui:InfoBar
+            Title="No he podido leer los datos de tu equipo."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayError, Mode=OneWay}"
+            Message="{Binding TextoError, Mode=OneWay}"
+            Severity="Error" />
+
+        <!--  Perfiles: las opciones 1 y 2 de la consola  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Perfiles recomendados" />
+        <UniformGrid Margin="0,0,-12,0" Columns="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource ColumnasDePerfiles}}">
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <ui:Button
+                        MinHeight="44"
+                        HorizontalAlignment="Stretch"
+                        Appearance="Primary"
+                        Command="{Binding PerfilSeguro, Mode=OneWay}"
+                        Content="Perfil Seguro"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        ToolTip="Abre la lista de cambios del perfil Seguro. No se cambia nada hasta que lo confirmes.">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon FontSize="20" Symbol="ShieldCheckmark24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <TextBlock
+                        Margin="0,12,0,0"
+                        Text="Para cualquier equipo: menos publicidad, menos funciones de IA que no has pedido, menos datos enviados a Microsoft y menos cosas trabajando por detrás. También borra archivos temporales y te propone quitar algunas apps que vienen con Windows."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="A cambio: algunas apps de la Tienda no te avisarán de mensajes o alarmas hasta que las abras, y las apps que quites solo vuelven instalándolas otra vez desde Microsoft Store." />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <ui:Button
+                        MinHeight="44"
+                        HorizontalAlignment="Stretch"
+                        Command="{Binding PerfilGaming, Mode=OneWay}"
+                        Content="Perfil Gaming"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        ToolTip="Abre la lista de cambios del perfil Gaming. No se cambia nada hasta que lo confirmes.">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon FontSize="20" Symbol="Games24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <TextBlock
+                        Margin="0,12,0,0"
+                        Text="Todo lo del perfil Seguro y, además, la energía al máximo y ajustes para juegos (Modo Juego, sin grabación oculta de partidas…)."
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="A cambio: lo mismo que el Seguro y, además, gasta más electricidad, se calienta más y la batería dura menos. No esperes milagros: en muchos equipos apenas se nota." />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ui:SymbolIcon
+                Margin="0,1,8,0"
+                VerticalAlignment="Top"
+                FontSize="16"
+                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                Symbol="Info20" />
+            <TextBlock
+                Grid.Column="1"
+                Style="{StaticResource TextoSecundario}"
+                Text="Antes de cambiar nada verás la lista completa y podrás decir que no. Se guarda una copia de cómo estaba cada ajuste para poder deshacerlo." />
+        </Grid>
+
+        <!--  Tu equipo  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Tu equipo" />
+        <UniformGrid Margin="0,0,-12,0" Columns="{Binding ActualWidth, RelativeSource={RelativeSource Self}, Converter={StaticResource ColumnasDeTarjetas}}">
+
+            <!--  Windows  -->
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Style="{StaticResource IconoDeTarjeta}" Symbol="Window24" />
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Windows" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource DatoDeTarjeta}" Text="{Binding TextoWindows, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Equipo  -->
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Style="{StaticResource IconoDeTarjeta}" Symbol="{Binding IconoTipoEquipo, Mode=OneWay}" />
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Equipo" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource DatoDeTarjeta}" Text="{Binding TextoTipoEquipo, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding DetalleTipoEquipo, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding TextoProcesador, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Memoria RAM  -->
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Style="{StaticResource IconoDeTarjeta}" Symbol="Ram20" />
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Memoria RAM" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource DatoDeTarjeta}" Text="{Binding TextoRam, Mode=OneWay}" />
+                    <ProgressBar
+                        Height="6"
+                        Margin="0,10,0,0"
+                        AutomationProperties.Name="Memoria RAM en uso"
+                        Maximum="100"
+                        Minimum="0"
+                        Visibility="{Binding HayUsoRam, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}"
+                        Value="{Binding PorcentajeRam, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource DetalleDeTarjeta}"
+                        Text="{Binding TextoRamUso, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Disco  -->
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Style="{StaticResource IconoDeTarjeta}" Symbol="Storage24" />
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Disco de Windows" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource DatoDeTarjeta}" Text="{Binding TextoDisco, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding DetalleDisco, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Copia de seguridad (respaldo)  -->
+            <Border Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Style="{StaticResource IconoDeTarjeta}" Symbol="History24" />
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Copia de seguridad" />
+                    </StackPanel>
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse
+                            Margin="0,6,8,0"
+                            VerticalAlignment="Top"
+                            Style="{StaticResource PuntoSemaforo}"
+                            Tag="{Binding NivelRespaldo, Mode=OneWay}" />
+                        <TextBlock
+                            Grid.Column="1"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Text="{Binding TextoRespaldo, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding DetalleRespaldo, Mode=OneWay}" />
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding SignificadoRespaldo, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
+            <!--  Seguridad  -->
+            <Border AutomationProperties.Name="{Binding ResumenSeguridad, Mode=OneWay}" Style="{StaticResource Tarjeta}">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <!--  El escudo enseña lo peor que se ha encontrado  -->
+                        <ui:SymbolIcon
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            FontSize="20"
+                            Tag="{Binding NivelSeguridad, Mode=OneWay}">
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="{x:Type ui:SymbolIcon}">
+                                    <Setter Property="Symbol" Value="Shield24" />
+                                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoSinDatos}" />
+                                    <Style.Triggers>
+                                        <Trigger Property="Tag" Value="Verde">
+                                            <Setter Property="Symbol" Value="ShieldCheckmark24" />
+                                            <Setter Property="Foreground" Value="{StaticResource PincelSemaforoVerde}" />
+                                        </Trigger>
+                                        <Trigger Property="Tag" Value="Amarillo">
+                                            <Setter Property="Symbol" Value="ShieldError24" />
+                                            <Setter Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                                        </Trigger>
+                                        <Trigger Property="Tag" Value="Rojo">
+                                            <Setter Property="Symbol" Value="ShieldDismiss24" />
+                                            <Setter Property="Foreground" Value="{StaticResource PincelSemaforoRojo}" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
+                        <TextBlock Style="{StaticResource TituloDeTarjeta}" Text="Seguridad" />
+                    </StackPanel>
+
+                    <StackPanel Margin="0,12,0,0" Orientation="Horizontal">
+                        <ui:ProgressRing
+                            Width="16"
+                            Height="16"
+                            Margin="0,0,8,0"
+                            IsIndeterminate="{Binding SeguridadCalculando, Mode=OneWay}"
+                            Visibility="{Binding SeguridadCalculando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontSize="16"
+                            FontWeight="SemiBold"
+                            Text="{Binding TextoPuntuacion, Mode=OneWay}" />
+                    </StackPanel>
+                    <TextBlock Style="{StaticResource DetalleDeTarjeta}" Text="{Binding DetalleSeguridad, Mode=OneWay}" />
+
+                    <WrapPanel Margin="0,8,0,0" Visibility="{Binding HayRecuento, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <StackPanel Margin="0,0,14,4" Orientation="Horizontal">
+                            <Ellipse
+                                Width="8"
+                                Height="8"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Fill="{StaticResource PincelSemaforoVerde}" />
+                            <TextBlock Text="{Binding TextoVerdes, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,4" Orientation="Horizontal">
+                            <Ellipse
+                                Width="8"
+                                Height="8"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Fill="{StaticResource PincelSemaforoAmarillo}" />
+                            <TextBlock Text="{Binding TextoAmarillos, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,0,14,4" Orientation="Horizontal">
+                            <Ellipse
+                                Width="8"
+                                Height="8"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Fill="{StaticResource PincelSemaforoRojo}" />
+                            <TextBlock Text="{Binding TextoRojos, Mode=OneWay}" />
+                        </StackPanel>
+                        <StackPanel
+                            Margin="0,0,14,4"
+                            Orientation="Horizontal"
+                            Visibility="{Binding HaySinComprobar, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                            <Ellipse
+                                Width="8"
+                                Height="8"
+                                Margin="0,0,6,0"
+                                VerticalAlignment="Center"
+                                Fill="{StaticResource PincelSemaforoSinDatos}" />
+                            <TextBlock Text="{Binding TextoSinComprobar, Mode=OneWay}" />
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <ui:Button
+                        Margin="0,12,0,0"
+                        Command="{Binding VerSeguridad, Mode=OneWay}"
+                        Content="Ver detalles" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+    </StackPanel>
+</Page>

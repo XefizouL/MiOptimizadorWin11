@@ -1,0 +1,935 @@
+<Page
+    x:Class="MiOptimizadorWin11.Ventana.Paginas.PaginaMedirYRevisar"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:modelos="clr-namespace:MiOptimizadorWin11.Ventana.Modelos"
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+    <!--  Sin ScrollViewer propio: el menú de WPF-UI ya pone cada página dentro de uno.  -->
+
+    <Page.Resources>
+        <BooleanToVisibilityConverter x:Key="VisibleSiVerdadero" />
+
+        <!--  Tarjeta con el fondo y el borde de las tarjetas de WPF-UI  -->
+        <Style x:Key="MedirTarjeta" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="20,16" />
+            <Setter Property="Margin" Value="{StaticResource EspacioEntreTarjetas}" />
+        </Style>
+
+        <Style x:Key="MedirTituloTarjeta" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="MedirIconoTarjeta" TargetType="ui:SymbolIcon">
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="Margin" Value="0,0,16,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        </Style>
+
+        <!--  Icono pequeño delante de una línea de estado  -->
+        <Style x:Key="MedirIconoEstado" TargetType="ui:SymbolIcon">
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+
+        <!--  Tabla de la medida  -->
+        <Style x:Key="MedirCabeceraTabla" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="MedirNumero" TargetType="TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!--  Flecha de la diferencia: verde si ha ido a mejor, ámbar si a peor, gris si es parecido  -->
+        <Style x:Key="MedirFlecha" TargetType="ui:SymbolIcon">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource PincelSemaforoSinDatos}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tendencia, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarTendencia.Mejor}">
+                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoVerde}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tendencia, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarTendencia.Peor}">
+                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--  Insignia «Mejor», «Peor» o «Parecido»: punto de color y texto, para no depender solo del color  -->
+        <Style
+            x:Key="MedirInsigniaTendencia"
+            BasedOn="{StaticResource InsigniaBase}"
+            TargetType="ContentControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tendencia, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarTendencia.Mejor}">
+                    <Setter Property="Background" Value="{StaticResource PincelSemaforoVerdeFondo}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PincelSemaforoVerde}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tendencia, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarTendencia.Peor}">
+                    <Setter Property="Background" Value="{StaticResource PincelSemaforoAmarilloFondo}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--  Icono de cada cosa guardada: verde si vuelve, ámbar si no se puede, gris si solo se olvida  -->
+        <Style x:Key="MedirIconoDestino" TargetType="ui:SymbolIcon">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="Margin" Value="0,2,12,0" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Foreground" Value="{StaticResource PincelSemaforoSinDatos}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tipo, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarDestino.Vuelve}">
+                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoVerde}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tipo, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarDestino.NoSePuede}">
+                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tipo, Mode=OneWay}" Value="{x:Static modelos:MedirYRevisarDestino.NoSeSabe}">
+                    <Setter Property="Foreground" Value="{StaticResource PincelSemaforoAmarillo}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Page.Resources>
+
+    <StackPanel Margin="{StaticResource MargenDePagina}">
+        <TextBlock Style="{StaticResource TextoTituloPagina}" Text="Medir y revisar" />
+        <TextBlock Style="{StaticResource TextoDescripcionPagina}" Text="Mide tu equipo antes y después de aplicar los ajustes, mira si algo ha vuelto a cambiar y deshaz lo que quieras." />
+
+        <!--  Avisos de toda la página: solo se ven cuando hace falta  -->
+        <ui:InfoBar
+            Title="Sin carpeta de datos no se puede guardar ni deshacer nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaCarpeta, Mode=OneWay}"
+            Message="{Binding TextoProblemaCarpeta, Mode=OneWay}"
+            Severity="Error" />
+        <ui:InfoBar
+            Title="Simulación encendida: aquí no se cambia nada."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding Simulacion, Mode=OneWay}"
+            Message="No se guarda la medida, y deshacer, revertir y volver a poner no cambian nada. Lo que harían ya lo ves en esta página."
+            Severity="Informational" />
+
+        <!--  ============ Antes y después (opción C) ============  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Antes y después" />
+        <Border Style="{StaticResource MedirTarjeta}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon Style="{StaticResource MedirIconoTarjeta}" Symbol="DataHistogram24" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource MedirTituloTarjeta}" Text="¿Han servido los ajustes?" />
+                        <TextBlock
+                            Margin="0,4,0,0"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="{Binding TextoMedida, Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="2"
+                        Margin="16,0,0,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                        <ui:Button
+                            Margin="0,0,8,0"
+                            Command="{Binding GuardarAntes, Mode=OneWay}"
+                            Content="Guardar como «antes»">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="Save20" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                        <ui:Button
+                            Appearance="Primary"
+                            Command="{Binding MedirAhora, Mode=OneWay}"
+                            Content="Medir ahora (C)">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="Gauge20" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel
+                    Margin="40,12,0,0"
+                    Orientation="Horizontal"
+                    Visibility="{Binding EstaMidiendo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <ui:ProgressRing
+                        Width="20"
+                        Height="20"
+                        IsIndeterminate="{Binding EstaMidiendo, Mode=OneWay}" />
+                    <TextBlock
+                        Margin="12,0,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Midiendo tu equipo. Tarda unos segundos…" />
+                </StackPanel>
+
+                <ui:InfoBar
+                    Title="{Binding TituloErrorMedida, Mode=OneWay}"
+                    Margin="0,12,0,0"
+                    IsClosable="False"
+                    IsOpen="{Binding HayErrorMedida, Mode=OneWay}"
+                    Message="{Binding TextoErrorMedida, Mode=OneWay}"
+                    Severity="Error" />
+                <ui:InfoBar
+                    Title="No se puede leer la medida de antes."
+                    Margin="0,12,0,0"
+                    IsClosable="False"
+                    IsOpen="{Binding HayErrorAntes, Mode=OneWay}"
+                    Message="{Binding TextoErrorAntes, Mode=OneWay}"
+                    Severity="Warning" />
+                <ui:InfoBar
+                    Title="Guardada como «antes»."
+                    Margin="0,12,0,0"
+                    IsClosable="False"
+                    IsOpen="{Binding RecienGuardada, Mode=OneWay}"
+                    Message="Ahora aplica los ajustes, reinicia el equipo, espera unos cinco minutos y vuelve aquí para pulsar «Medir ahora (C)»."
+                    Severity="Success" />
+                <ui:InfoBar
+                    Title="Windows no ha medido ningún arranque nuevo desde entonces."
+                    Margin="0,12,0,0"
+                    IsClosable="False"
+                    IsOpen="{Binding AvisoMismoArranque, Mode=OneWay}"
+                    Message="Para comparar el arranque, reinicia y espera unos cinco minutos antes de medir."
+                    Severity="Warning" />
+                <ui:InfoBar
+                    Title="Ahora hay otros programas abiertos."
+                    Margin="0,12,0,0"
+                    IsClosable="False"
+                    IsOpen="{Binding AvisoAppsDistintas, Mode=OneWay}"
+                    Message="{Binding TextoAppsDistintas, Mode=OneWay}"
+                    Severity="Warning" />
+
+                <!--  La tabla: antes, ahora, la diferencia y si ha ido a mejor  -->
+                <StackPanel Margin="0,16,0,0" Visibility="{Binding HayMedida, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2.4*" MinWidth="200" />
+                            <ColumnDefinition Width="*" MinWidth="90" />
+                            <ColumnDefinition Width="*" MinWidth="90" />
+                            <ColumnDefinition Width="*" MinWidth="100" />
+                            <ColumnDefinition Width="1.3*" MinWidth="140" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            HorizontalAlignment="Left"
+                            Style="{StaticResource MedirCabeceraTabla}"
+                            Text="Qué se mide" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Style="{StaticResource MedirCabeceraTabla}"
+                            Text="Antes" />
+                        <TextBlock
+                            Grid.Column="2"
+                            Style="{StaticResource MedirCabeceraTabla}"
+                            Text="Ahora" />
+                        <TextBlock
+                            Grid.Column="3"
+                            Style="{StaticResource MedirCabeceraTabla}"
+                            Text="Diferencia" />
+                        <TextBlock
+                            Grid.Column="4"
+                            Margin="24,0,0,0"
+                            HorizontalAlignment="Left"
+                            Style="{StaticResource MedirCabeceraTabla}"
+                            Text="Resultado" />
+                    </Grid>
+
+                    <ItemsControl Focusable="False" ItemsSource="{Binding Filas, Mode=OneWay}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type modelos:MedirYRevisarFila}">
+                                <Border
+                                    Padding="0,10"
+                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                    BorderThickness="0,1,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2.4*" MinWidth="200" />
+                                            <ColumnDefinition Width="*" MinWidth="90" />
+                                            <ColumnDefinition Width="*" MinWidth="90" />
+                                            <ColumnDefinition Width="*" MinWidth="100" />
+                                            <ColumnDefinition Width="1.3*" MinWidth="140" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Grid Grid.Column="0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ui:SymbolIcon
+                                                Margin="0,0,12,0"
+                                                VerticalAlignment="Center"
+                                                FontSize="20"
+                                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                Symbol="{Binding Icono, Mode=OneWay}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Nombre, Mode=OneWay}" TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    FontSize="12"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="{Binding Explicacion, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Style="{StaticResource MedirNumero}"
+                                            Text="{Binding Antes, Mode=OneWay}" />
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            FontWeight="SemiBold"
+                                            Style="{StaticResource MedirNumero}"
+                                            Text="{Binding Ahora, Mode=OneWay}" />
+                                        <StackPanel
+                                            Grid.Column="3"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Orientation="Horizontal">
+                                            <ui:SymbolIcon
+                                                Style="{StaticResource MedirFlecha}"
+                                                Symbol="{Binding IconoFlecha, Mode=OneWay}"
+                                                Visibility="{Binding HayFlecha, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                            <TextBlock VerticalAlignment="Center" Text="{Binding Diferencia, Mode=OneWay}" />
+                                        </StackPanel>
+                                        <ContentControl
+                                            Grid.Column="4"
+                                            Margin="24,0,0,0"
+                                            Content="{Binding TextoTendencia, Mode=OneWay}"
+                                            Style="{StaticResource MedirInsigniaTendencia}"
+                                            Visibility="{Binding HayMarca, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Border
+                        Padding="0,10,0,0"
+                        BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                        BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <TextBlock
+                                FontSize="12"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Windows no tiene apuntado cuánto tardó el último arranque."
+                                Visibility="{Binding SinDatoDeArranque, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                            <TextBlock
+                                FontSize="12"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Un arranque puede variar varios segundos de un día a otro sin que haya cambiado nada. Y tener RAM ocupada no es malo si el equipo va bien." />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!--  Por qué no se puede guardar ahora la medida  -->
+                <Grid Margin="0,12,0,0" Visibility="{Binding HayMotivoParaNoGuardar, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon
+                        Margin="0,1,8,0"
+                        VerticalAlignment="Top"
+                        FontSize="16"
+                        Foreground="{StaticResource PincelSemaforoInfo}"
+                        Symbol="Info16" />
+                    <TextBlock
+                        Grid.Column="1"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoMotivoParaNoGuardar, Mode=OneWay}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <ui:CardExpander Margin="{StaticResource EspacioEntreTarjetas}">
+            <ui:CardExpander.Icon>
+                <ui:SymbolIcon Symbol="Lightbulb24" />
+            </ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="Cómo medir para que la comparación sea justa"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        FontSize="12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Los pasos y qué quiere decir cada dato." />
+                </StackPanel>
+            </ui:CardExpander.Header>
+            <StackPanel>
+                <TextBlock Text="Mide las dos veces igual: reinicia, espera unos cinco minutos y ten abiertos los mismos programas. Si no, estarás midiendo los programas y no los ajustes." TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,12,0,0"
+                    FontWeight="SemiBold"
+                    Text="Los pasos" />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    Text="1. Antes de aplicar nada, mide y guarda la medida como «antes»."
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Text="2. Aplica los ajustes y reinicia el equipo."
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Text="3. Espera unos cinco minutos, abre los mismos programas que la primera vez, vuelve aquí y pulsa «Medir ahora (C)»."
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="0,12,0,0"
+                    FontWeight="SemiBold"
+                    Text="Qué es cada dato" />
+                <TextBlock
+                    Margin="0,4,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="RAM de los programas: la memoria que usa cada programa para él solo, toda sumada. No cuenta este programa." />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Procesos abiertos: cuántos programas y partes de Windows están en marcha." />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Libre en el disco: el espacio que queda en el disco donde está Windows." />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Último arranque: lo que tardó Windows en arrancar la última vez, según lo que él mismo apunta (el evento 100). No siempre lo apunta." />
+                <TextBlock
+                    Margin="0,2,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="«Parecido» quiere decir que la diferencia es tan pequeña que puede ser casualidad." />
+                <TextBlock
+                    Margin="0,12,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Esta medida no mide los FPS ni lo rápido que van los juegos." />
+            </StackPanel>
+        </ui:CardExpander>
+
+        <!--  ============ ¿Ha cambiado algo? (opción U) ============  -->
+        <StackPanel x:Name="SeccionRevision">
+            <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="¿Ha cambiado algo?" />
+            <Border Style="{StaticResource MedirTarjeta}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon Style="{StaticResource MedirIconoTarjeta}" Symbol="ArrowSync24" />
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Style="{StaticResource MedirTituloTarjeta}" Text="Revisar los ajustes que aplicaste" />
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                Style="{StaticResource TextoSecundario}"
+                                Text="Algunas actualizaciones de Windows vuelven a encender cosas. Aquí se compara cada ajuste con cómo lo dejaste, sin cambiar nada." />
+                        </StackPanel>
+                        <ui:Button
+                            Grid.Column="2"
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center"
+                            Command="{Binding RevisarAhora, Mode=OneWay}"
+                            Content="Revisar si Windows Update cambió algo (U)">
+                            <ui:Button.Icon>
+                                <ui:SymbolIcon Symbol="ArrowSync20" />
+                            </ui:Button.Icon>
+                        </ui:Button>
+                    </Grid>
+
+                    <StackPanel
+                        Margin="40,12,0,0"
+                        Orientation="Horizontal"
+                        Visibility="{Binding EstaRevisando, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <ui:ProgressRing
+                            Width="20"
+                            Height="20"
+                            IsIndeterminate="{Binding EstaRevisando, Mode=OneWay}" />
+                        <TextBlock
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="Revisando cada ajuste. No se cambia nada…" />
+                    </StackPanel>
+
+                    <Grid Margin="40,12,0,0" Visibility="{Binding RevisionSinRespaldo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon
+                            Foreground="{StaticResource PincelSemaforoInfo}"
+                            Style="{StaticResource MedirIconoEstado}"
+                            Symbol="Info20" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="No hay nada que revisar: todavía no has aplicado nada con este programa."
+                            TextWrapping="Wrap" />
+                    </Grid>
+
+                    <Grid Margin="40,12,0,0" Visibility="{Binding TodoSigueIgual, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ui:SymbolIcon
+                            Foreground="{StaticResource PincelSemaforoVerde}"
+                            Style="{StaticResource MedirIconoEstado}"
+                            Symbol="CheckmarkCircle20" />
+                        <TextBlock
+                            Grid.Column="1"
+                            Text="{Binding TextoTodoSigueIgual, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+
+                    <ui:InfoBar
+                        Title="No he podido revisar los ajustes."
+                        Margin="0,12,0,0"
+                        IsClosable="False"
+                        IsOpen="{Binding HayProblemaRevision, Mode=OneWay}"
+                        Message="{Binding TextoProblemaRevision, Mode=OneWay}"
+                        Severity="Warning" />
+                    <ui:InfoBar
+                        Title="{Binding TituloPerdidos, Mode=OneWay}"
+                        Margin="0,12,0,0"
+                        IsClosable="False"
+                        IsOpen="{Binding HayPerdidos, Mode=OneWay}"
+                        Message="{Binding TextoPerdidos, Mode=OneWay}"
+                        Severity="Warning" />
+                </StackPanel>
+            </Border>
+
+            <!--  Lo que ha cambiado: una casilla por ajuste; dentro, cómo está ahora y cómo lo dejaste  -->
+            <ItemsControl Focusable="False" ItemsSource="{Binding Perdidos, Mode=OneWay}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type modelos:MedirYRevisarPerdido}">
+                        <ui:CardExpander Margin="0,0,0,8" IsExpanded="{Binding Expandido, Mode=TwoWay}">
+                            <ui:CardExpander.Icon>
+                                <ui:SymbolIcon Symbol="{Binding Icono, Mode=OneWay}" />
+                            </ui:CardExpander.Icon>
+                            <ui:CardExpander.Header>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox
+                                        MinWidth="0"
+                                        Padding="0,4"
+                                        VerticalAlignment="Center"
+                                        IsChecked="{Binding Elegido, Mode=TwoWay}">
+                                        <StackPanel>
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding Titulo, Mode=OneWay}"
+                                                TextWrapping="Wrap" />
+                                            <TextBlock
+                                                FontSize="12"
+                                                Style="{StaticResource TextoSecundario}"
+                                                Text="{Binding TextoCuantos, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </CheckBox>
+                                    <StackPanel
+                                        Grid.Column="1"
+                                        Margin="12,0,16,0"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal">
+                                        <ContentControl
+                                            Margin="0,0,8,0"
+                                            Background="{StaticResource PincelSemaforoInfoFondo}"
+                                            BorderBrush="{StaticResource PincelSemaforoInfo}"
+                                            Content="Hay que reiniciar"
+                                            Style="{StaticResource InsigniaBase}"
+                                            Visibility="{Binding HayQueReiniciar, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                        <ContentControl
+                                            Content="Quizá nunca se puso"
+                                            Style="{StaticResource InsigniaBase}"
+                                            Visibility="{Binding NoConsta, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                                    </StackPanel>
+                                </Grid>
+                            </ui:CardExpander.Header>
+
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Cambios, Mode=OneWay}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type modelos:MedirYRevisarCambioPerdido}">
+                                        <StackPanel Margin="0,0,0,12">
+                                            <TextBlock
+                                                FontSize="12"
+                                                Style="{StaticResource TextoSecundario}"
+                                                Text="{Binding Ubicacion, Mode=OneWay}" />
+                                            <Grid Margin="0,4,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock
+                                                    Margin="0,0,12,0"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="Ahora:" />
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Text="{Binding Ahora, Mode=OneWay}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Grid.Row="1"
+                                                    Margin="0,2,12,0"
+                                                    Style="{StaticResource TextoSecundario}"
+                                                    Text="Lo dejaste:" />
+                                                <TextBlock
+                                                    Grid.Row="1"
+                                                    Grid.Column="1"
+                                                    Margin="0,2,0,0"
+                                                    FontWeight="SemiBold"
+                                                    Text="{Binding LoDejaste, Mode=OneWay}"
+                                                    TextWrapping="Wrap" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ui:CardExpander>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <WrapPanel Margin="0,4,0,8" Visibility="{Binding HayPerdidos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                <ui:Button
+                    Margin="0,0,8,8"
+                    Appearance="Primary"
+                    Command="{Binding VolverAPoner, Mode=OneWay}"
+                    Content="{Binding TextoVolverAPoner, Mode=OneWay}">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="ArrowRedo20" />
+                    </ui:Button.Icon>
+                </ui:Button>
+                <ui:Button
+                    Margin="0,0,8,8"
+                    Command="{Binding MarcarTodos, Mode=OneWay}"
+                    Content="Marcar todos"
+                    Visibility="{Binding HayVariosPerdidos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                <ui:Button
+                    Margin="0,0,8,8"
+                    Command="{Binding DesmarcarTodos, Mode=OneWay}"
+                    Content="Desmarcar todos"
+                    Visibility="{Binding HayVariosPerdidos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+            </WrapPanel>
+
+            <ui:CardExpander Margin="{StaticResource EspacioEntreTarjetas}" Visibility="{Binding HayNotas, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                <ui:CardExpander.Icon>
+                    <ui:SymbolIcon Symbol="QuestionCircle24" />
+                </ui:CardExpander.Icon>
+                <ui:CardExpander.Header>
+                    <StackPanel>
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Text="{Binding TituloNotas, Mode=OneWay}"
+                            TextWrapping="Wrap" />
+                        <TextBlock
+                            FontSize="12"
+                            Style="{StaticResource TextoSecundario}"
+                            Text="Cosas guardadas que esta vez no se han podido comparar, y por qué." />
+                    </StackPanel>
+                </ui:CardExpander.Header>
+                <ItemsControl Focusable="False" ItemsSource="{Binding Notas, Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Margin="0,0,8,0"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="•" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Style="{StaticResource TextoSecundario}"
+                                    Text="{Binding Mode=OneWay}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ui:CardExpander>
+        </StackPanel>
+
+        <!--  ============ Historial (opción H) ============  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Historial de cambios" />
+        <TextBlock
+            Margin="0,0,0,12"
+            Style="{StaticResource TextoSecundario}"
+            Text="Lo que este programa ha cambiado y tiene guardado en su copia de seguridad, agrupado por ajuste. Puedes deshacer cada uno por separado: lo demás se queda como está." />
+
+        <StackPanel
+            Margin="0,0,0,12"
+            Orientation="Horizontal"
+            Visibility="{Binding EstaLeyendoHistorial, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:ProgressRing
+                Width="20"
+                Height="20"
+                IsIndeterminate="{Binding EstaLeyendoHistorial, Mode=OneWay}" />
+            <TextBlock
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Style="{StaticResource TextoSecundario}"
+                Text="Leyendo la copia de seguridad…" />
+        </StackPanel>
+
+        <ui:InfoBar
+            Title="No he podido leer el historial."
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            IsClosable="False"
+            IsOpen="{Binding HayProblemaHistorial, Mode=OneWay}"
+            Message="{Binding TextoProblemaHistorial, Mode=OneWay}"
+            Severity="Error" />
+
+        <Border Style="{StaticResource MedirTarjeta}" Visibility="{Binding SinRespaldo, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon Style="{StaticResource MedirIconoTarjeta}" Symbol="History24" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource MedirTituloTarjeta}" Text="Todavía no hay nada guardado" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Cuando apliques un ajuste con este programa, se guardará cómo estaba antes. Aquí lo verás y podrás deshacerlo." />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Style="{StaticResource MedirTarjeta}" Visibility="{Binding HistorialVacio, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon Style="{StaticResource MedirIconoTarjeta}" Symbol="History24" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource MedirTituloTarjeta}" Text="No queda nada que deshacer" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="La copia de seguridad ya no guarda ningún ajuste." />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <TextBlock
+            Margin="0,0,0,8"
+            Style="{StaticResource TextoSecundario}"
+            Text="{Binding TextoResumenHistorial, Mode=OneWay}"
+            Visibility="{Binding HayGrupos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+
+        <ItemsControl Focusable="False" ItemsSource="{Binding Grupos, Mode=OneWay}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type modelos:MedirYRevisarGrupo}">
+                    <ui:CardExpander Margin="0,0,0,8">
+                        <ui:CardExpander.Icon>
+                            <ui:SymbolIcon Symbol="{Binding Icono, Mode=OneWay}" />
+                        </ui:CardExpander.Icon>
+                        <ui:CardExpander.Header>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        Text="{Binding Titulo, Mode=OneWay}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Style="{StaticResource TextoSecundario}"
+                                        Text="{Binding TextoResumen, Mode=OneWay}" />
+                                    <Grid Margin="0,2,0,0" Visibility="{Binding HayAviso, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:SymbolIcon
+                                            Margin="0,1,6,0"
+                                            VerticalAlignment="Top"
+                                            FontSize="14"
+                                            Foreground="{StaticResource PincelSemaforoAmarillo}"
+                                            Symbol="Warning16" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            FontSize="12"
+                                            Style="{StaticResource TextoSecundario}"
+                                            Text="{Binding TextoAviso, Mode=OneWay}" />
+                                    </Grid>
+                                </StackPanel>
+                                <ui:Button
+                                    Grid.Column="1"
+                                    Margin="12,0,16,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding NombreDelBoton, Mode=OneWay}"
+                                    Command="{Binding Deshacer, Mode=OneWay}"
+                                    Content="Deshacer (H)">
+                                    <ui:Button.Icon>
+                                        <ui:SymbolIcon Symbol="ArrowUndo20" />
+                                    </ui:Button.Icon>
+                                </ui:Button>
+                            </Grid>
+                        </ui:CardExpander.Header>
+
+                        <ItemsControl Focusable="False" ItemsSource="{Binding Entradas, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type modelos:MedirYRevisarEntrada}">
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ui:SymbolIcon Style="{StaticResource MedirIconoDestino}" Symbol="{Binding Icono, Mode=OneWay}" />
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock Text="{Binding Destino, Mode=OneWay}" TextWrapping="Wrap" />
+                                            <TextBlock
+                                                Margin="0,2,0,0"
+                                                FontSize="12"
+                                                Style="{StaticResource TextoSecundario}"
+                                                Text="{Binding Ubicacion, Mode=OneWay}" />
+                                        </StackPanel>
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Margin="16,0,0,0"
+                                            VerticalAlignment="Top"
+                                            FontSize="12"
+                                            Style="{StaticResource TextoSecundario}"
+                                            Text="{Binding TextoFecha, Mode=OneWay}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ui:CardExpander>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <ui:CardExpander Margin="0,0,0,8" Visibility="{Binding HaySinVueltaAtras, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:CardExpander.Icon>
+                <ui:SymbolIcon Symbol="Prohibited24" />
+            </ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <StackPanel>
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="{Binding TituloSinVueltaAtras, Mode=OneWay}"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        FontSize="12"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Lo que se hizo y no se puede deshacer con este programa, por ejemplo las apps quitadas." />
+                </StackPanel>
+            </ui:CardExpander.Header>
+            <StackPanel>
+                <ItemsControl Focusable="False" ItemsSource="{Binding SinVueltaAtras, Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Margin="0,0,8,0" Text="•" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="{Binding Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock
+                    Margin="0,6,0,0"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Las apps se vuelven a instalar desde Microsoft Store: en «Extras», «Reinstalar desde Microsoft Store (T)» abre la página de cada una." />
+            </StackPanel>
+        </ui:CardExpander>
+
+        <!--  ============ Revertir todo (opción R) ============  -->
+        <TextBlock Style="{StaticResource TextoEncabezadoSeccion}" Text="Revertir todo" />
+        <Border Style="{StaticResource MedirTarjeta}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon
+                    Foreground="{StaticResource PincelSemaforoRojo}"
+                    Style="{StaticResource MedirIconoTarjeta}"
+                    Symbol="ArrowReset24" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource MedirTituloTarjeta}" Text="Revertir todo al estado original" />
+                    <TextBlock
+                        Margin="0,4,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoRevertir, Mode=OneWay}" />
+                </StackPanel>
+                <ui:Button
+                    Grid.Column="2"
+                    Margin="16,0,0,0"
+                    VerticalAlignment="Center"
+                    Appearance="Danger"
+                    Command="{Binding RevertirTodo, Mode=OneWay}"
+                    Content="Revertir todo (R)">
+                    <ui:Button.Icon>
+                        <ui:SymbolIcon Symbol="ArrowReset20" />
+                    </ui:Button.Icon>
+                </ui:Button>
+            </Grid>
+        </Border>
+
+        <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <ui:SymbolIcon
+                Margin="0,1,8,0"
+                VerticalAlignment="Top"
+                FontSize="16"
+                Foreground="{StaticResource PincelSemaforoInfo}"
+                Symbol="Info16" />
+            <TextBlock
+                Grid.Column="1"
+                FontSize="12"
+                Style="{StaticResource TextoSecundario}"
+                Text="Si algo no vuelve porque Windows no lo deja y se creó el punto de restauración «Antes de MiOptimizadorWin11», puedes volver a él: busca «Recuperación» en Inicio y abre Restaurar sistema." />
+        </Grid>
+    </StackPanel>
+</Page>
