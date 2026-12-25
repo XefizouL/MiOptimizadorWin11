@@ -83,6 +83,7 @@ public sealed class PaginaInicioModelo : Observable
     private bool _haySinComprobar;
     private string _textoSinComprobar = "";
     private string _resumenSeguridad = "Seguridad: calculando.";
+    private string _textoPerfilSeguridad = "";
 
     public PaginaInicioModelo()
     {
@@ -218,6 +219,18 @@ public sealed class PaginaInicioModelo : Observable
 
     /// <summary>La puntuación con el mismo texto que la consola, para quien usa un lector de pantalla.</summary>
     public string ResumenSeguridad { get => _resumenSeguridad; private set => Poner(ref _resumenSeguridad, value); }
+
+    /// <summary>Con qué perfil (las tres preguntas) se ha hecho la revisión; se cambia en la página Seguridad.</summary>
+    public string TextoPerfilSeguridad
+    {
+        get => _textoPerfilSeguridad;
+        private set
+        {
+            if (Poner(ref _textoPerfilSeguridad, value)) Avisar(nameof(HayPerfilSeguridad));
+        }
+    }
+
+    public bool HayPerfilSeguridad => TextoPerfilSeguridad.Length > 0;
 
     // ----- Carga -----
 
@@ -522,6 +535,9 @@ public sealed class PaginaInicioModelo : Observable
         TextoSinComprobar = $"{informe.SinComprobar} sin poder comprobar";
         HayRecuento = true;
         ResumenSeguridad = "Seguridad: " + informe.TextoPuntuacion();
+        TextoPerfilSeguridad = informe.Perfil is PerfilEquipo perfil
+            ? "Perfil: " + perfil.Describir() + (perfil.Elegido ? "." : " (propuesto: contesta las 3 preguntas en «Ver detalles»).")
+            : "";
     }
 
     // ----- Avisos de fuera -----

@@ -24,6 +24,9 @@ internal static class Rutas
 
     public static string ArchivoMedicion => Path.Combine(Datos, "medicion_antes.json");
 
+    /// <summary>El tema y las preguntas de la auditoría. Independiente del respaldo: «Revertir todo» no lo toca.</summary>
+    public static string ArchivoPreferencias => Path.Combine(Datos, "preferencias.json");
+
     /// <summary>Letra del disco donde está instalado Windows (casi siempre C).</summary>
     public static char DiscoWindows => Windows[0];
 }

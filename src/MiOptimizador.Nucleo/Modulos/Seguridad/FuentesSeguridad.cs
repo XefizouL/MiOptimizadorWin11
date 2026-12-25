@@ -14,7 +14,7 @@ namespace MiOptimizadorWin11.Modulos;
 /// Lo que la auditoría pregunta a Windows fuera del Registro y de los servicios: WMI, COM y funciones nativas. Solo lee.
 /// Las pruebas automáticas ponen otra en <see cref="Auditoria.Fuentes"/>.
 /// </summary>
-internal interface IFuentesSeguridad
+internal partial interface IFuentesSeguridad
 {
     /// <summary>Lo que dice Microsoft Defender de sí mismo.</summary>
     LecturaDefender LeerDefender();
@@ -150,7 +150,7 @@ internal sealed record FirmaDeArchivo(int Codigo, string Firmante)
 /// Las fuentes de verdad. El constructor no hace nada: se crea al arrancar, también en las pruebas. Cada lectura tiene un
 /// tiempo máximo, para que un Windows con WMI estropeado no deje la auditoría colgada.
 /// </summary>
-internal sealed class FuentesDeWindows : IFuentesSeguridad
+internal sealed partial class FuentesDeWindows : IFuentesSeguridad
 {
     private static readonly TimeSpan LimiteDefender = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan LimiteWmi = TimeSpan.FromSeconds(20);
@@ -376,6 +376,8 @@ internal sealed class FuentesDeWindows : IFuentesSeguridad
             {
                 var datos = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                 foreach (PropertyData propiedad in objeto.Properties) datos[propiedad.Name] = propiedad.Value;
+                // La clase de cada fila: en root\subscription, __EventConsumer devuelve las de todos sus tipos.
+                datos["__CLASS"] = objeto.ClassPath.ClassName;
                 filas.Add(datos);
             }
             finally

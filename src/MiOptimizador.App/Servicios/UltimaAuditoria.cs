@@ -16,6 +16,12 @@ internal static class UltimaAuditoria
     internal static event EventHandler? Actualizada;
 
     /// <summary>
+    /// Las tres respuestas que acaba de dar la persona en esta sesión. Se usan aunque no se hayan podido guardar en
+    /// preferencias.json; null hasta que conteste (entonces vale lo guardado o lo propuesto).
+    /// </summary>
+    internal static PerfilEquipo? PerfilElegido { get; set; }
+
+    /// <summary>
     /// La última revisión, o una nueva si no hay ninguna o con <paramref name="repetir"/>. Va en segundo plano y no
     /// pasa por <see cref="MotorUi"/>: no cambia nada y no tiene que esperar a los trabajos del motor.
     /// </summary>
@@ -25,7 +31,8 @@ internal static class UltimaAuditoria
         {
             if (repetir || _revision is null || _revision.IsFaulted || _revision.IsCanceled)
             {
-                Task<InformeSeguridad> revision = Task.Run(Auditoria.Revisar);
+                PerfilEquipo? elegido = PerfilElegido;
+                Task<InformeSeguridad> revision = Task.Run(() => elegido is null ? Auditoria.Revisar() : Auditoria.Revisar(elegido));
                 _revision = revision;
                 revision.ContinueWith(
                     tarea => AvisarActualizada(),

@@ -111,8 +111,37 @@ public sealed class PruebasEnMaquinaReal : IDisposable
         {
             // Sin comprobar colores: la máquina de GitHub es un Windows Server y tiene puntos en rojo.
             InformeSeguridad informe = Auditoria.Revisar();
-            Assert.Equal(15, informe.Puntos.Count);
+            Assert.Equal(informe.Perfil!.EsGaming ? 44 : 43, informe.Puntos.Count);
             Assert.All(informe.Puntos, punto => Assert.False(string.IsNullOrWhiteSpace(punto.Resumen)));
+
+            // Un error que la auditoría no espera es un fallo del programa, no del equipo: aquí se ve cuál y por qué.
+            List<string> inesperados = informe.Puntos
+                .Where(punto => punto.Detalle.Any(linea => linea.StartsWith("Error inesperado", StringComparison.Ordinal)))
+                .Select(punto => $"{punto.Titulo}: {string.Join(" | ", punto.Detalle)}")
+                .ToList();
+            Assert.True(inesperados.Count == 0, "Errores inesperados:" + Environment.NewLine + string.Join(Environment.NewLine, inesperados));
+
+            // Lo que se lee de un Windows de verdad sin depender de la edición ni del idioma tiene que salir siempre.
+            string[] deTodoWindows =
+            [
+                "Administradores del equipo", "Cuenta de invitado", "Disco del sistema (GPT y UEFI)", "Archivo hosts",
+                "Tareas programadas", "Suscripciones de WMI", "Programas desviados (IFEO)", "Servicios con la ruta sin comillas",
+                "Registros de eventos borrados", "Cortafuegos apagado", "Cifrado de las conexiones (TLS)", "Firma SMB",
+            ];
+            Assert.Empty(deTodoWindows.Except(informe.Puntos.Select(punto => punto.Titulo))); // Si cambia un título, que se note.
+            List<string> sinDatos = informe.Puntos
+                .Where(punto => deTodoWindows.Contains(punto.Titulo) && punto.Estado == Semaforo.SinDatos)
+                .Select(punto => $"{punto.Titulo}: {punto.Resumen} {string.Join(" | ", punto.Detalle)}")
+                .ToList();
+            Assert.True(sinDatos.Count == 0, "Sin datos en un Windows de verdad:" + Environment.NewLine + string.Join(Environment.NewLine, sinDatos));
+
+            // Y el informe para compartir no lleva el nombre de la máquina ni el de la cuenta, como palabras sueltas (así
+            // los quita el programa: «PC» no se quitaría de «PCI»).
+            string paraCompartir = informe.ComoTexto();
+            foreach (string nombre in new[] { Environment.MachineName, Environment.UserName }.Where(nombre => nombre.Length >= 3))
+                Assert.DoesNotMatch(new System.Text.RegularExpressions.Regex(@"(?<![\p{L}\p{N}_\-])" +
+                    System.Text.RegularExpressions.Regex.Escape(nombre) + @"(?![\p{L}\p{N}_\-])",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase), paraCompartir);
         }
         finally
         {

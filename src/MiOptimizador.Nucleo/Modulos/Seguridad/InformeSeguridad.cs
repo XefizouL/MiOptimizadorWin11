@@ -32,13 +32,37 @@ internal enum Semaforo
 /// <param name="Enlace">Página de Windows donde se mira o se cambia (ms-settings: o windowsdefender:), o null si no hay.</param>
 /// <param name="TextoEnlace">Cómo se llega a esa página a mano, por ejemplo «Configuración › Windows Update».</param>
 internal sealed record PuntoSeguridad(string Area, string Titulo, Semaforo Estado, string Resumen,
-    IReadOnlyList<string> Detalle, string? Consejo, string? Enlace, string? TextoEnlace);
+    IReadOnlyList<string> Detalle, string? Consejo, string? Enlace, string? TextoEnlace)
+{
+    /// <summary>
+    /// true si el detalle es una lista de cosas encontradas, cada una con su color delante («RIESGO: …»): la ventana la
+    /// enseña con un color por línea.
+    /// </summary>
+    public bool EsLista { get; init; }
+}
 
 /// <summary>El resultado de la auditoría de seguridad. Se puede guardar sin datos personales.</summary>
 /// <param name="Windows">Qué Windows es, en una línea.</param>
 internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnlyList<PuntoSeguridad> Puntos)
 {
     private const string MarcaPerfil = "%USERPROFILE%";
+    internal const string MarcaEquipo = "[EQUIPO]";
+    internal const string MarcaUsuario = "[USUARIO]";
+    internal const string MarcaOtraCuenta = "[OTRA CUENTA]";
+    internal const string MarcaCorreo = "[CORREO]";
+    internal const string MarcaSid = "[SID]";
+
+    /// <summary>Las tres respuestas con las que se ha hecho (o null en informes antiguos o de prueba).</summary>
+    public PerfilEquipo? Perfil { get; init; }
+
+    /// <summary>Títulos de los puntos que conviene mirar primero con ese perfil, de más a menos importante.</summary>
+    public IReadOnlyList<string> Prioridades { get; init; } = [];
+
+    /// <summary>
+    /// Otros nombres vistos al revisar (cuentas de otras personas, dominios) con la marca que los sustituye en un informe
+    /// para compartir.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Privados { get; init; } = new Dictionary<string, string>();
 
     public int Verdes => Contar(Semaforo.Verde);
 
@@ -71,6 +95,19 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
         return Puntuacion is int puntos ? $"{puntos} de 100 ({cuenta})" : $"sin calificar ({cuenta})";
     }
 
+    /// <summary>
+    /// «Con tu perfil, mira primero: …», con el estado de cada punto. null si no hay prioridades o no está ninguno.
+    /// </summary>
+    public string? TextoPrioridades()
+    {
+        List<string> partes = Prioridades
+            .Select(titulo => Puntos.FirstOrDefault(punto => punto.Titulo == titulo))
+            .OfType<PuntoSeguridad>()
+            .Select(punto => $"«{punto.Titulo}» ({Etiqueta(punto.Estado)})")
+            .ToList();
+        return partes.Count == 0 ? null : "Con tu perfil, mira primero: " + string.Join(", ", partes) + ".";
+    }
+
     /// <summary>Cómo se llama cada color en los textos.</summary>
     public static string Etiqueta(Semaforo estado) => estado switch
     {
@@ -81,14 +118,18 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
         _ => "SIN DATOS",
     };
 
-    /// <summary>El informe en texto normal, para guardarlo como .txt. Sin el nombre del equipo ni el de la cuenta.</summary>
-    public string ComoTexto()
+    /// <summary>El informe en texto normal, para guardarlo como .txt.</summary>
+    /// <param name="anonimo">true (lo normal): sin el nombre del equipo ni el de las cuentas, para poder compartirlo.</param>
+    public string ComoTexto(bool anonimo = true)
     {
+        string Limpio(string texto) => anonimo ? QuitarNombres(texto) : texto;
         var texto = new StringBuilder();
         texto.AppendLine("AUDITORÍA DE SEGURIDAD (solo lectura: no cambia nada)");
         texto.AppendLine("Fecha: " + Fecha.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture));
-        texto.AppendLine("Windows: " + QuitarDatosPersonales(Windows));
+        texto.AppendLine("Windows: " + Limpio(Windows));
+        if (Perfil is PerfilEquipo perfil) texto.AppendLine("Perfil: " + perfil.Describir() + (perfil.Elegido ? "" : " (propuesto)"));
         texto.AppendLine("Puntuación: " + TextoPuntuacion());
+        if (TextoPrioridades() is string prioridades) texto.AppendLine(prioridades);
         string? area = null;
         foreach (PuntoSeguridad punto in Puntos)
         {
@@ -99,19 +140,21 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
                 texto.AppendLine($"== {area.ToUpperInvariant()} ==");
             }
             texto.AppendLine();
-            texto.AppendLine($"[{Etiqueta(punto.Estado)}] {QuitarDatosPersonales(punto.Titulo)}: {QuitarDatosPersonales(punto.Resumen)}");
-            foreach (string linea in punto.Detalle) texto.AppendLine("   - " + QuitarDatosPersonales(linea));
-            if (punto.Consejo is string consejo) texto.AppendLine("   Consejo: " + QuitarDatosPersonales(consejo));
+            texto.AppendLine($"[{Etiqueta(punto.Estado)}] {Limpio(punto.Titulo)}: {Limpio(punto.Resumen)}");
+            foreach (string linea in punto.Detalle) texto.AppendLine("   - " + Limpio(linea));
+            if (punto.Consejo is string consejo) texto.AppendLine("   Consejo: " + Limpio(consejo));
             if (punto.Enlace is string enlace) texto.AppendLine($"   Dónde se mira: {punto.TextoEnlace ?? enlace} ({enlace})");
         }
         texto.AppendLine();
-        texto.AppendLine(NotaPrivacidad);
+        texto.AppendLine(anonimo ? NotaAnonimo : NotaConNombres);
         return texto.ToString();
     }
 
-    /// <summary>El informe en Markdown, para guardarlo como .md. Sin el nombre del equipo ni el de la cuenta.</summary>
-    public string ComoMarkdown()
+    /// <summary>El informe en Markdown, para guardarlo como .md.</summary>
+    /// <param name="anonimo">true (lo normal): sin el nombre del equipo ni el de las cuentas, para poder compartirlo.</param>
+    public string ComoMarkdown(bool anonimo = true)
     {
+        string Md(string texto) => Escapar(anonimo ? QuitarNombres(texto) : texto);
         var texto = new StringBuilder();
         texto.AppendLine("# Auditoría de seguridad");
         texto.AppendLine();
@@ -119,7 +162,14 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
         texto.AppendLine();
         texto.AppendLine("- **Fecha:** " + Fecha.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture));
         texto.AppendLine("- **Windows:** " + Md(Windows));
+        if (Perfil is PerfilEquipo perfil)
+            texto.AppendLine("- **Perfil:** " + Md(perfil.Describir() + (perfil.Elegido ? "" : " (propuesto)")));
         texto.AppendLine("- **Puntuación:** " + Md(TextoPuntuacion()));
+        if (TextoPrioridades() is string prioridades)
+        {
+            texto.AppendLine();
+            texto.AppendLine(Md(prioridades));
+        }
         string? area = null;
         foreach (PuntoSeguridad punto in Puntos)
         {
@@ -143,50 +193,72 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
             if (punto.Enlace is string enlace)
             {
                 texto.AppendLine();
-                texto.AppendLine($"**Dónde se mira:** {Md(punto.TextoEnlace ?? enlace)} (`{enlace}`)");
+                texto.AppendLine($"**Dónde se mira:** {Escapar(punto.TextoEnlace ?? enlace)} (`{enlace}`)");
             }
         }
         texto.AppendLine();
         texto.AppendLine("---");
         texto.AppendLine();
-        texto.AppendLine(Md(NotaPrivacidad));
+        texto.AppendLine(Escapar(anonimo ? NotaAnonimo : NotaConNombres));
         return texto.ToString();
     }
 
-    private const string NotaPrivacidad = "Este informe no lleva el nombre del equipo ni el de tu cuenta: tu carpeta " +
+    private const string NotaAnonimo = "Este informe no lleva el nombre del equipo ni el de las cuentas: se han cambiado por " +
+        MarcaEquipo + ", " + MarcaUsuario + " y " + MarcaOtraCuenta + " (y los correos por " + MarcaCorreo + "). Tu carpeta " +
         "personal aparece como " + MarcaPerfil + ".";
 
+    private const string NotaConNombres = "Este informe lleva el nombre del equipo y el de las cuentas: no lo publiques. Para " +
+        "compartirlo, guárdalo con la casilla «Ocultar nombre de equipo y usuario» (o con --anonimo en la consola).";
+
+    /// <summary>Quita de un texto todo lo que identifica a la persona o al equipo, con los nombres vistos en esta revisión.</summary>
+    public string QuitarNombres(string texto) => QuitarDatosPersonales(texto, Privados);
+
     /// <summary>
-    /// Quita lo que identifica a la persona o al equipo: la carpeta personal pasa a ser %USERPROFILE%, las de otras
-    /// cuentas «(otra cuenta)», el nombre del equipo «(este equipo)» y el de la cuenta «(tu cuenta)».
+    /// Quita lo que identifica a la persona o al equipo: los correos pasan a ser [CORREO], la carpeta personal
+    /// %USERPROFILE%, las de otras cuentas [OTRA CUENTA], los identificadores de cuenta [SID], el nombre del equipo
+    /// [EQUIPO], el de la cuenta [USUARIO] y los demás nombres apuntados al revisar, su marca.
     /// </summary>
-    internal static string QuitarDatosPersonales(string texto)
+    internal static string QuitarDatosPersonales(string texto, IReadOnlyDictionary<string, string>? privados = null)
     {
         if (string.IsNullOrEmpty(texto)) return texto;
 
-        // 1. La carpeta personal, escrita entera (con cualquier mezcla de mayúsculas y minúsculas).
+        // 1. Los correos (por ejemplo, una cuenta Microsoft en la lista de administradores).
+        texto = Correos.Replace(texto, MarcaCorreo);
+
+        // 2. La carpeta personal, escrita entera (con cualquier mezcla de mayúsculas y minúsculas).
         foreach (string perfil in Perfiles())
         {
             texto = Regex.Replace(texto, Regex.Escape(perfil) + @"(?![\p{L}\p{N}_\-])", MarcaPerfil,
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         }
 
-        // 2. Cualquier otra carpeta de C:\Users\<nombre> (por ejemplo, la de otra cuenta o la de nombre corto NOMBRE~1).
+        // 3. Cualquier otra carpeta de C:\Users\<nombre> (por ejemplo, la de otra cuenta o la de nombre corto NOMBRE~1).
         texto = OtrasCuentas.Replace(texto, encontrado =>
         {
             string nombre = encontrado.Groups["nombre"].Value;
             return CarpetasComunes.Contains(nombre)
                 ? encontrado.Value
-                : encontrado.Groups["inicio"].Value + "(otra cuenta)";
+                : encontrado.Groups["inicio"].Value + MarcaOtraCuenta;
         });
 
-        // 3. El nombre del equipo y el de la cuenta, como palabras sueltas.
-        if (NombreDelEquipo() is string equipo)
-            texto = CambiarPalabra(texto, equipo, "(este equipo)", RegexOptions.IgnoreCase);
-        foreach (string cuenta in NombresDeCuenta())
-            texto = CambiarPalabra(texto, cuenta, "(tu cuenta)", RegexOptions.None);
+        // 4. Los identificadores de cuenta (S-1-5-21-…): dicen de qué equipo y de qué cuenta es algo.
+        texto = Sids.Replace(texto, MarcaSid);
+
+        // 5. Los nombres apuntados al revisar, el del equipo y el de la cuenta, como palabras sueltas; los largos primero.
+        if (privados is not null)
+        {
+            foreach ((string nombre, string marca) in privados.OrderByDescending(par => par.Key.Length))
+                texto = CambiarPalabra(texto, nombre, marca, RegexOptions.IgnoreCase);
+        }
+        if (NombreDelEquipo() is string equipo) texto = CambiarPalabra(texto, equipo, MarcaEquipo, RegexOptions.IgnoreCase);
+        foreach (string cuenta in NombresDeCuenta()) texto = CambiarPalabra(texto, cuenta, MarcaUsuario, RegexOptions.IgnoreCase);
         return texto;
     }
+
+    private static readonly Regex Correos = new(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex Sids = new(@"\bS-1-5-21(?:-\d+){3,4}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static readonly Regex OtrasCuentas = new(
         @"(?<inicio>\b[A-Za-z]:\\Users\\)(?<nombre>[^\\/:*?""<>|\r\n]+(?=\\)|[^\\/:*?""<>|\r\n\s]+)",
@@ -196,9 +268,7 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
     private static readonly HashSet<string> CarpetasComunes =
         new(["Public", "Default", "Default User", "All Users"], StringComparer.OrdinalIgnoreCase);
 
-    private static int Contar(IReadOnlyList<PuntoSeguridad> puntos, Semaforo estado) => puntos.Count(p => p.Estado == estado);
-
-    private int Contar(Semaforo estado) => Contar(Puntos, estado);
+    private int Contar(Semaforo estado) => Puntos.Count(punto => punto.Estado == estado);
 
     /// <summary>Solo palabras enteras, para no estropear otras que la contengan. Los nombres muy cortos no se tocan.</summary>
     private static string CambiarPalabra(string texto, string palabra, string cambio, RegexOptions opciones)
@@ -222,10 +292,10 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
         }
         perfiles.Add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         return perfiles
-            .Select(p => Path.TrimEndingDirectorySeparator(p.Trim()))
-            .Where(p => p.Length > 3)
+            .Select(perfil => Path.TrimEndingDirectorySeparator(perfil.Trim()))
+            .Where(perfil => perfil.Length > 3)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderByDescending(p => p.Length)
+            .OrderByDescending(perfil => perfil.Length)
             .ToList();
     }
 
@@ -255,14 +325,13 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
         {
             // Queda el nombre de la cuenta con la que corre el programa.
         }
-        return nombres.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal)
-            .OrderByDescending(n => n.Length).ToList();
+        return nombres.Where(nombre => !string.IsNullOrWhiteSpace(nombre)).Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(nombre => nombre.Length).ToList();
     }
 
-    /// <summary>Quita los datos personales y escapa lo que en Markdown cambiaría el formato.</summary>
-    private static string Md(string texto)
+    /// <summary>Escapa lo que en Markdown cambiaría el formato.</summary>
+    private static string Escapar(string texto)
     {
-        texto = QuitarDatosPersonales(texto);
         const string Puntuaciones = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
         var escapado = new StringBuilder(texto.Length + 8);
         for (int i = 0; i < texto.Length; i++)

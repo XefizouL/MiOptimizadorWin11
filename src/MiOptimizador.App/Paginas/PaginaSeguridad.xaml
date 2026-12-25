@@ -382,6 +382,12 @@
                         Margin="0,10,0,0"
                         Text="{Binding TextoQueHacer, Mode=OneWay}"
                         TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoPrioridades, Mode=OneWay}"
+                        TextWrapping="Wrap"
+                        Visibility="{Binding HayPrioridades, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
                     <WrapPanel Margin="0,12,0,0">
                         <ContentControl
                             Margin="0,0,8,6"
@@ -424,6 +430,120 @@
                 </StackPanel>
             </Grid>
         </ui:Card>
+
+        <!--  Las tres preguntas del perfil: solo cambian qué se mira primero y cuánto pesa cada aviso, nunca Windows  -->
+        <ui:CardExpander
+            Margin="{StaticResource EspacioEntreTarjetas}"
+            AutomationProperties.Name="Tu equipo: tres preguntas rápidas"
+            IsExpanded="{Binding PerfilAbierto, Mode=TwoWay}"
+            Visibility="{Binding HayDatos, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}">
+            <ui:CardExpander.Icon>
+                <ui:SymbolIcon FontSize="20" Symbol="Laptop24" />
+            </ui:CardExpander.Icon>
+            <ui:CardExpander.Header>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock
+                        FontWeight="SemiBold"
+                        Text="Tu equipo: 3 preguntas rápidas"
+                        TextWrapping="Wrap" />
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="{Binding TextoPerfil, Mode=OneWay}" />
+                </StackPanel>
+            </ui:CardExpander.Header>
+            <StackPanel Margin="34,0,0,0">
+                <TextBlock
+                    Style="{StaticResource TextoSecundario}"
+                    Text="{Binding TextoPerfilAyuda, Mode=OneWay}"
+                    TextWrapping="Wrap" />
+
+                <TextBlock
+                    Margin="0,12,0,4"
+                    FontWeight="SemiBold"
+                    Text="1. ¿Qué tipo de equipo es?" />
+                <WrapPanel>
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Escritorio"
+                        GroupName="TipoDeEquipo"
+                        IsChecked="{Binding EsEscritorio, Mode=TwoWay}" />
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Portátil"
+                        GroupName="TipoDeEquipo"
+                        IsChecked="{Binding EsPortatil, Mode=TwoWay}" />
+                </WrapPanel>
+                <TextBlock
+                    FontSize="12"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="{Binding TextoBateria, Mode=OneWay}" />
+
+                <TextBlock
+                    Margin="0,12,0,4"
+                    FontWeight="SemiBold"
+                    Text="2. ¿Para qué lo usas sobre todo?" />
+                <WrapPanel>
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Trabajo o estudio"
+                        GroupName="UsoDelEquipo"
+                        IsChecked="{Binding UsoTrabajo, Mode=TwoWay}" />
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Uso diario"
+                        GroupName="UsoDelEquipo"
+                        IsChecked="{Binding UsoDiario, Mode=TwoWay}" />
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Gaming con antitrampas"
+                        GroupName="UsoDelEquipo"
+                        IsChecked="{Binding UsoGaming, Mode=TwoWay}" />
+                </WrapPanel>
+
+                <TextBlock
+                    Margin="0,12,0,4"
+                    FontWeight="SemiBold"
+                    Text="3. ¿Usas carpetas compartidas, un NAS o impresoras viejas en la red local?"
+                    TextWrapping="Wrap" />
+                <WrapPanel>
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="Sí"
+                        GroupName="RedLocal"
+                        IsChecked="{Binding RedLocalSi, Mode=TwoWay}" />
+                    <RadioButton
+                        Margin="0,0,16,4"
+                        Content="No"
+                        GroupName="RedLocal"
+                        IsChecked="{Binding RedLocalNo, Mode=TwoWay}" />
+                </WrapPanel>
+
+                <WrapPanel Margin="0,14,0,0">
+                    <ui:Button
+                        Margin="0,0,12,0"
+                        Appearance="Primary"
+                        Command="{Binding GuardarPerfil, Mode=OneWay}"
+                        Content="Guardar y volver a revisar"
+                        ToolTip="Guarda las respuestas y repite la auditoría. Solo lee: no cambia nada de Windows.">
+                        <ui:Button.Icon>
+                            <ui:SymbolIcon Symbol="Save24" />
+                        </ui:Button.Icon>
+                    </ui:Button>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource TextoSecundario}"
+                        Text="Hay respuestas sin guardar."
+                        Visibility="{Binding HayCambiosEnPerfil, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+                </WrapPanel>
+                <TextBlock
+                    Margin="0,8,0,0"
+                    FontSize="12"
+                    Style="{StaticResource TextoSecundario}"
+                    Text="Solo cambia qué se mira primero y cuánto pesa cada aviso: no cambia nada de Windows. Se guarda en preferencias.json, aparte del respaldo, y «Revertir todo» no lo toca."
+                    TextWrapping="Wrap" />
+            </StackPanel>
+        </ui:CardExpander>
 
         <!--  Botones: repetir la revisión y guardar el informe  -->
         <WrapPanel Margin="0,4,0,0">
@@ -471,7 +591,14 @@
                     Text="Revisando…" />
             </StackPanel>
         </WrapPanel>
-        <TextBlock Style="{StaticResource TextoSecundario}" Text="El informe no lleva contraseñas, ni el nombre del equipo ni el de tu cuenta: tu carpeta personal aparece como %&#x2060;USERPROFILE&#x2060;%. El .md (Markdown) es texto con títulos y listas; el .txt es texto normal, para el Bloc de notas." />
+        <CheckBox
+            Margin="0,0,0,6"
+            Content="Ocultar nombre de equipo y usuario (para compartir el informe)"
+            IsChecked="{Binding OcultarNombres, Mode=TwoWay}" />
+        <TextBlock
+            Style="{StaticResource TextoSecundario}"
+            Text="{Binding TextoNotaInforme, Mode=OneWay}"
+            TextWrapping="Wrap" />
 
         <!--  Los puntos, por áreas, en el mismo orden que la consola  -->
         <ItemsControl

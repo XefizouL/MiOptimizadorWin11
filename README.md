@@ -61,11 +61,13 @@ A la izquierda están las secciones:
 | **Memoria y apps** | Cómo está repartida la RAM, con botones para vaciar parte de ella, y las apps que se abren al encender el equipo: cuánta RAM usa cada una, y apagarlas o volver a encenderlas |
 | **Limpieza** | Cuánto ocupa cada cosa que se puede borrar, para que elijas qué limpiar |
 | **Medir y revisar** | Medir la RAM, los procesos, el disco y el arranque para comparar antes y después; ver si una actualización de Windows ha cambiado algo; lo que has cambiado; **Revertir todo** |
-| **Seguridad** | Revisa la seguridad del equipo y te la explica en verde, amarillo o rojo. Solo mira: no cambia nada |
+| **Seguridad** | Revisa la seguridad del equipo y te la explica en verde, amarillo o rojo, según cómo uses el equipo. Solo mira: no cambia nada |
 | **Extras** | Solución de parpadeos de pantalla (MPO), volver a instalar desde Microsoft Store una app quitada, e información sobre la Integridad de memoria (VBS) |
 
 Antes de cambiar nada se abre siempre una vista previa con lo que va a tocar, cómo está ahora y cómo quedará. Ahí puedes
 quitar lo que no quieras, y lo que tiene algún riesgo te lo explica antes de hacerlo.
+
+El tema claro u oscuro sigue al de Windows. Si lo cambias a mano, lo recuerda para la próxima vez.
 
 ## Deshacer los cambios
 
@@ -138,23 +140,52 @@ excepción es una pausa: si aceptas borrar las descargas de Windows Update, lo p
 
 ## Revisión de seguridad
 
-La sección **Seguridad** mira, sin cambiar nada:
+La sección **Seguridad** revisa más de 40 puntos sin cambiar nada. Antes te hace tres preguntas:
 
-- Microsoft Defender (o el antivirus que tengas): la protección en tiempo real, la fecha de sus definiciones y la
-  protección contra alteraciones.
-- El Firewall de Windows en cada tipo de red.
-- SmartScreen y el Control inteligente de aplicaciones.
-- El Control de cuentas de usuario y la Protección de administrador.
-- La Integridad de memoria, el Arranque seguro, el TPM 2.0 y BitLocker. Si el disco está cifrado, te recuerda que guardes
-  la clave de recuperación fuera del PC.
-- SMBv1, que sale en rojo si está encendido, el Escritorio remoto y los programas que esperan conexiones desde fuera de tu
-  equipo.
-- Cuántos días hace de la última actualización de Windows y si falta reiniciar.
-- Los programas de inicio que se abren desde una carpeta temporal o no llevan firma digital. Solo te avisa.
+- si el equipo es de escritorio o portátil (te propone la respuesta según tenga batería o no);
+- para qué lo usas: trabajo o estudio, uso diario, o juegos con antitrampas;
+- si usas carpetas compartidas, un NAS o impresoras antiguas en tu red.
 
-Cada punto sale en verde, amarillo o rojo, con una explicación sencilla y, si hace falta, un botón que abre la pantalla de
-Windows donde se cambia. El informe se puede guardar en `.txt` o `.md`. En él no aparecen ni tu nombre de usuario ni el
-del equipo: tu carpeta personal sale como `%USERPROFILE%`.
+Con tus respuestas ordena los avisos. En un portátil pesan más el cifrado del disco y las redes públicas. Con juegos añade
+la compatibilidad con los antitrampas. Y si usas un NAS, lo que esos aparatos necesitan sale como información, no como
+riesgo. Las respuestas se guardan en `preferencias.json`, aparte del respaldo: «Revertir todo» no las toca.
+
+Lo que mira:
+
+- **Antivirus:** Microsoft Defender (o el antivirus que tengas): la protección en tiempo real, la fecha de sus
+  definiciones, la protección contra alteraciones, la protección en la nube, la de aplicaciones no deseadas, el Acceso
+  controlado a carpetas y las reglas de reducción de la superficie de ataque (ASR). También sus exclusiones: las tan
+  amplias como `C:\`, Descargas, la carpeta temporal o todos los `.exe` salen en rojo.
+- **Protecciones de Windows:** el Firewall en cada tipo de red, SmartScreen, el Control inteligente de aplicaciones, el
+  Control de cuentas de usuario y la Protección de administrador.
+- **Arranque y núcleo:** la Integridad de memoria, el Arranque seguro, el TPM 2.0, BitLocker, la protección de LSA,
+  Credential Guard, la lista de controladores vulnerables de Microsoft, la protección DMA, y si el disco es GPT y el
+  arranque UEFI. Si el disco está cifrado, te recuerda que guardes la clave de recuperación fuera del PC.
+- **Red:** SMBv1, que sale en rojo si está encendido; la firma SMB; el Escritorio remoto; LLMNR, NetBIOS, WPAD y mDNS;
+  WinRM, OpenSSH, el Registro remoto e IIS; los programas que esperan conexiones desde fuera de tu equipo; el archivo
+  `hosts`, y los servidores DNS de cada conexión.
+- **Cuentas:** quién es administrador, si la cuenta de invitado está activada, si Windows entra solo sin pedir contraseña,
+  NTLMv1 y TLS.
+- **Programas que se esconden:** suscripciones de WMI, programas desviados (IFEO), servicios con la ruta sin comillas,
+  tareas programadas raras y trabajos de BITS.
+- **Los últimos 30 días:** si alguien ha borrado los registros de eventos, si ha habido cambios importantes en Defender y
+  si se ha apagado el Firewall.
+- **Actualizaciones:** cuántos días hace de la última y si falta reiniciar.
+- **Programas de inicio** que se abren desde una carpeta temporal o no llevan firma digital.
+
+Si lo usas para jugar, añade la **compatibilidad con los antitrampas** (Vanguard, FACEIT, Javelin, Ricochet y los torneos
+de Fortnite). Es una tabla con lo que suelen pedir: TPM 2.0, Arranque seguro, UEFI y GPT, protección DMA e Integridad de
+memoria. Te recuerda que guardes la clave de BitLocker antes de entrar en la BIOS. Y te avisa de que no pongas las reglas
+ASR ni el Acceso controlado a carpetas directamente en modo bloqueo: pruébalos antes en modo auditoría, para que no
+bloqueen tus partidas guardadas o los lanzadores de juegos.
+
+Cada punto sale en verde, amarillo, rojo o como información, con una explicación sencilla y, si hace falta, un botón que
+abre la pantalla de Windows donde se cambia. Lo que no se puede leer, por permisos o porque esa edición de Windows no lo
+tiene, sale como «sin datos», nunca como un fallo. Nada depende del idioma de Windows.
+
+El informe se puede guardar en `.txt` o `.md`. La casilla **Ocultar nombre de equipo y usuario** viene marcada: así cambia
+el nombre del equipo, el de las cuentas y los correos por marcas como `[EQUIPO]` y `[USUARIO]`, y tu carpeta personal sale
+como `%USERPROFILE%`. Nunca lleva contraseñas: de la que Windows puede guardar para entrar solo, mira únicamente si existe.
 
 ## Avisos importantes
 
@@ -199,14 +230,16 @@ Para automatizar o hacer pruebas tiene también estas órdenes. Abre antes la co
 | Orden | Qué hace |
 | --- | --- |
 | `MiOptimizadorWin11-CLI.exe --estado` | Enseña el equipo y cómo está cada ajuste. No cambia nada |
-| `MiOptimizadorWin11-CLI.exe --seguridad` | Revisa la seguridad del equipo y la explica. No cambia nada |
+| `MiOptimizadorWin11-CLI.exe --auditar` | Revisa la seguridad del equipo y la explica. No cambia nada. Antes se llamaba `--seguridad`, que sigue valiendo |
+| `MiOptimizadorWin11-CLI.exe --auditar --anonimo --guardar informe.md` | Lo mismo, sin el nombre del equipo ni el de las cuentas, y además lo guarda en un archivo (`.md` o `.txt`). Sin `--anonimo`, el archivo lleva los nombres |
 | `MiOptimizadorWin11-CLI.exe --simular` | Enseña lo que haría el perfil Seguro. No cambia nada |
 | `MiOptimizadorWin11-CLI.exe --aplicar-seguro` | Aplica el perfil Seguro |
 | `MiOptimizadorWin11-CLI.exe --revisar` | Enseña qué ajustes ya no están como los dejaste y pregunta si los vuelve a poner |
 | `MiOptimizadorWin11-CLI.exe --revertir` | Devuelve todo al estado original |
 | `MiOptimizadorWin11-CLI.exe --licencias` | Enseña las licencias de las piezas de otros que lleva el programa |
 
-Las tres primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa. `--revisar` es la única que
+Las cuatro primeras solo escriben en `optimizador_log.txt`, el registro de actividad del programa, y con `--guardar`, el
+informe que le pidas. `--revisar` es la única que
 espera tu respuesta. Para usarla en un script sin que pregunte: `cmd /c "MiOptimizadorWin11-CLI.exe --revisar < NUL"`. En
 una tarea programada, pon además la carpeta del programa en **Iniciar en** y marca **Ejecutar con los privilegios más
 altos**.
@@ -216,7 +249,7 @@ temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, e
 sistema está apagada, la enciende para poder crear el punto de restauración; si aun así no lo consigue, no cambia nada.
 
 Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `3` hecho, pero algo no se ha podido cambiar,
-`4` `--revisar` ha encontrado cambios y siguen sin reponer. `--seguridad` termina con `0` aunque encuentre riesgos: los
+`4` `--revisar` ha encontrado cambios y siguen sin reponer. `--auditar` termina con `0` aunque encuentre riesgos: los
 explica en pantalla.
 
 La ventana no entiende estas órdenes: si se las pones, te dice que uses `MiOptimizadorWin11-CLI.exe`.
@@ -233,12 +266,13 @@ Los `.exe` no los sube nadie a mano: los compila y los publica GitHub Actions a 
 compilación queda a la vista en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions). El programa no
 se conecta a Internet ni envía datos.
 
-En cada compilación, GitHub pasa unas 300 pruebas automáticas, la mayoría sobre un Windows 11 simulado en memoria. Abre
+En cada compilación, GitHub pasa más de 500 pruebas automáticas, la mayoría sobre un Windows 11 simulado en memoria. Abre
 además la ventana en un Windows Server y recorre sus siete secciones con la simulación encendida, haciendo capturas.
 Después prueba los dos `.exe` terminados en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al
 acabar. Recorre el menú, simula, aplica y revierte los dos perfiles y lo que no está en ellos, incluidos los dos valores de
-Multimedia, y pasa la revisión de seguridad. Comprueba desde fuera dos cosas: que el Registro, los servicios y las tareas
-quedan como estaban, y que Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen funcionando. Si algo
+Multimedia. Comprueba desde fuera dos cosas: que el Registro, los servicios y las tareas quedan como estaban, y que
+Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen funcionando. Pasa también la revisión de seguridad
+y comprueba que no cambia nada: ni el Registro, ni los servicios, ni las tareas, ni WMI, ni los archivos que lee. Si algo
 falla, no se publica nada.
 
 Puedes hacer esa misma prueba en tu propia máquina virtual con `tests/ProbarEnWindows11.ps1`; con `-Gui` prueba también la

@@ -24,7 +24,7 @@
     cambiar nada.
 
     Todo queda escrito en resultado.log, junto a este archivo. Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
-    Son hasta 77 comprobaciones, 79 con -Gui; con -Reiniciar, hasta 80 y 82. Algunas dependen del equipo (la protección
+    Son hasta 78 comprobaciones, 80 con -Gui; con -Reiniciar, hasta 81 y 83. Algunas dependen del equipo (la protección
     UCPD, la seguridad de Windows entre las apps de inicio, la Tienda, una actualización esperando a reiniciar...).
 #>
 param(
@@ -114,6 +114,42 @@ function Leer-Windows {
     powercfg.exe /list | Select-String '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' |
         ForEach-Object { $foto["plan:$($_.Matches[0].Value)"] = 'existe' }
     $foto['memoria:compresion'] = "$((Get-MMAgent -ErrorAction SilentlyContinue).MemoryCompression)"
+    $foto
+}
+
+# Para la auditoría, además de lo de siempre, lo que ella lee: sus claves del Registro, las suscripciones de WMI y los
+# archivos de etc (hosts). Quedan fuera las claves que Windows cambia solo (Defender al actualizarse, Terminal Server al
+# conectarse) y Winlogon, que guarda datos de la cuenta. De la carpeta del programa cuenta todo menos su registro de
+# actividad, en el que anota siempre que se ha abierto.
+function Leer-LoQueMiraLaAuditoria {
+    $foto = Leer-Windows
+    $control = 'HKLM\SYSTEM\CurrentControlSet\Control'
+    $servicios = 'HKLM\SYSTEM\CurrentControlSet\Services'
+    $nt = 'HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $cortafuegos = "$servicios\SharedAccess\Parameters\FirewallPolicy"
+    'HKLM\SOFTWARE\Microsoft\Windows Defender\Exclusions', 'HKLM\SOFTWARE\Microsoft\Windows Defender\Windows Defender Exploit Guard',
+    "$nt\Image File Execution Options", 'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options',
+    "$nt\SilentProcessExit", "$control\SecurityProviders\SCHANNEL", "$control\DeviceGuard", "$servicios\NetBT\Parameters" |
+        ForEach-Object { Leer-Clave $foto $_ -Entera }
+    "$control\Lsa", "$control\CI\Config", "$control\CI\Policy", "$control\SecureBoot\State", "$servicios\LanmanServer\Parameters",
+    "$servicios\LanmanWorkstation\Parameters", "$servicios\Dnscache\Parameters", "$cortafuegos\DomainProfile",
+    "$cortafuegos\StandardProfile", "$cortafuegos\PublicProfile" |
+        ForEach-Object { Leer-Clave $foto $_ }
+
+    foreach ($clase in '__EventFilter', '__EventConsumer', '__FilterToConsumerBinding') {
+        foreach ($objeto in @(Get-CimInstance -Namespace root\subscription -ClassName $clase -ErrorAction SilentlyContinue)) {
+            $nombre = if ($clase -eq '__FilterToConsumerBinding') { "$($objeto.Filter.Name) -> $($objeto.Consumer.Name)" } else { $objeto.Name }
+            $foto["wmi:$($objeto.CimClass.CimClassName)|$nombre"] = 'existe'
+        }
+    }
+
+    $propios = (Join-Path $datos 'optimizador_log.txt'), (Join-Path $datos 'optimizador_log.anterior.txt')
+    $carpetas = (Join-Path $env:windir 'System32\drivers\etc'), $datos
+    foreach ($archivo in @(Get-ChildItem -LiteralPath $carpetas -File -Recurse -Force -ErrorAction SilentlyContinue)) {
+        if ($propios -contains $archivo.FullName) { continue }
+        $huella = (Get-FileHash -LiteralPath $archivo.FullName -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash
+        $foto["archivo:$($archivo.FullName)"] = "$($archivo.Length) bytes, escrito $($archivo.LastWriteTimeUtc.ToString('o')), SHA-256 $huella"
+    }
     $foto
 }
 
@@ -244,9 +280,10 @@ function Comprobar-Windows([string] $Cuando) {
 
 # ---------- Usar el programa ----------
 
-# Sin opción se abre el menú, y las teclas son lo que escribiría una persona.
-function Usar-Programa([string] $Opcion, [string[]] $Teclas) {
-    Write-Host "`n########## MiOptimizadorWin11-CLI.exe $(if ($Opcion) { $Opcion } else { '(menú)' })" -ForegroundColor Cyan
+# Sin opción se abre el menú, y las teclas son lo que escribiría una persona. La opción puede ir en varias partes, como
+# '--auditar', '--guardar', 'informe.md': cada una le llega al programa por separado.
+function Usar-Programa([string[]] $Opcion, [string[]] $Teclas) {
+    Write-Host "`n########## MiOptimizadorWin11-CLI.exe $(if ($Opcion) { $Opcion -join ' ' } else { '(menú)' })" -ForegroundColor Cyan
     $lineas = if ($Opcion) { $Teclas | & $Exe $Opcion } else { $Teclas | & $Exe }
     $codigo = $LASTEXITCODE
     $lineas | Out-Host
@@ -744,13 +781,29 @@ else {
 
     # ---------- 2b. La auditoría de seguridad: solo mira ----------
 
-    $antesDeAuditar = Leer-Windows
+    # --seguridad es su nombre de antes y tiene que seguir valiendo. El informe se guarda en la carpeta temporal, que no
+    # está en la foto, y sin los nombres del equipo y de la cuenta.
+    $informe = Join-Path $env:TEMP 'MiOptimizadorWin11-auditoria.md'
+    Remove-Item -LiteralPath $informe -ErrorAction SilentlyContinue
+    $antesDeAuditar = Leer-LoQueMiraLaAuditoria
     $puntosAntes = @(Leer-Puntos).Count
     $seguridad = Usar-Programa '--seguridad'
-    $despues = Leer-Windows
+    $auditar = Usar-Programa '--auditar', '--anonimo', '--guardar', $informe
+    $despues = Leer-LoQueMiraLaAuditoria
     $diferencias = @(Comparar-Fotos $antesDeAuditar $despues)
-    Comprobar-Que '--seguridad termina bien' ($seguridad.Codigo -eq 0) "código $($seguridad.Codigo)"
-    Comprobar-Que '--seguridad no cambia nada, ni crea respaldo ni punto de restauración' (
+    Comprobar-Que '--seguridad y --auditar terminan bien' ($seguridad.Codigo -eq 0 -and $auditar.Codigo -eq 0) (
+        "códigos $($seguridad.Codigo) y $($auditar.Codigo)")
+
+    $texto = if (Test-Path -LiteralPath $informe) { [IO.File]::ReadAllText($informe) } else { '' }
+    $nombres = @($env:COMPUTERNAME, $env:USERNAME | Where-Object {
+        $_.Length -ge 3 -and $texto -match "(?i)(?<![\p{L}\p{N}_-])$([regex]::Escape($_))(?![\p{L}\p{N}_-])" })
+    Comprobar-Que '--auditar --anonimo --guardar deja el informe sin el nombre del equipo ni el de la cuenta' (
+        $texto -match '^# Auditoría de seguridad' -and $texto -match '\\\[EQUIPO\\\]' -and $nombres.Count -eq 0) $(
+        if (-not $texto) { "no ha guardado $informe" } elseif ($nombres) { 'aparece: ' + ($nombres -join ', ') })
+    Remove-Item -LiteralPath $informe -ErrorAction SilentlyContinue
+
+    Comprobar-Que ('--seguridad y --auditar no cambian nada (Registro, servicios, tareas, WMI ni archivos), ni crean ' +
+        'respaldo ni punto de restauración') (
         $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
         Explicar-Diferencias $diferencias $antesDeAuditar $despues)
 

@@ -47,6 +47,19 @@ public static class Tema
             ? WpfUi.WindowBackdropType.Mica
             : WpfUi.WindowBackdropType.None;
 
+    /// <summary>
+    /// El tema que eligió la persona la última vez (en preferencias.json, aparte del respaldo), o «Automático» si no eligió
+    /// ninguno o lo guardado no vale. Nunca lanza.
+    /// </summary>
+    public static ModoTema Guardado() =>
+        Enum.TryParse(Preferencias.Leer().Tema, ignoreCase: true, out ModoTema modo) && Enum.IsDefined(modo) ? modo : ModoTema.Sistema;
+
+    /// <summary>
+    /// Recuerda el tema elegido para la próxima vez, en segundo plano. No toca Windows ni el respaldo: «Revertir todo» no lo
+    /// cambia. Si no se puede guardar, solo se olvida (queda apuntado en el registro de actividad).
+    /// </summary>
+    public static void Recordar(ModoTema modo) => _ = Task.Run(() => Preferencias.Cambiar(datos => datos.Tema = modo.ToString()));
+
     /// <summary>Siempre un color liso, sin Mica. La autoprueba lo usa para que las capturas salgan bien.</summary>
     public static void UsarFondoSolido() => _fondoSolido = true;
 

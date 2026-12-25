@@ -11,7 +11,8 @@ namespace MiOptimizadorWin11.Ventana.Modelos;
 
 /// <summary>
 /// Los datos de la página Seguridad: la auditoría de seguridad (la opción A de la consola). Solo lee. Lo único que
-/// escribe es el informe, en el archivo que elige la persona.
+/// escribe es el informe, en el archivo que elige la persona, y las tres respuestas del perfil, en preferencias.json
+/// (aparte del respaldo). Nada de eso cambia Windows.
 /// </summary>
 public sealed class PaginaSeguridadModelo : Observable
 {
@@ -29,11 +30,23 @@ public sealed class PaginaSeguridadModelo : Observable
     private bool _simulacionEncendida;
     private IReadOnlyList<SeguridadArea> _areas = [];
 
+    // Las tres preguntas: lo marcado en la página (puede no estar guardado todavía).
+    private TipoDeEquipo _tipo = TipoDeEquipo.Escritorio;
+    private UsoDelEquipo _uso = UsoDelEquipo.Diario;
+    private bool _redLocal;
+    private bool _perfilTocado;
+    private bool _perfilAbierto;
+    private bool _perfilYaMostrado;
+    private bool _guardandoPerfil;
+    private string _textoBateria = "";
+    private bool _ocultarNombres = true;
+
     public PaginaSeguridadModelo()
     {
         VolverARevisar = new ComandoAsync(() => PedirAsync(() => UltimaAuditoria.ObtenerAsync(repetir: true)), () => !Revisando);
         GuardarMarkdown = new ComandoAsync(() => GuardarAsync(markdown: true), () => _informe is not null);
         GuardarTexto = new ComandoAsync(() => GuardarAsync(markdown: false), () => _informe is not null);
+        GuardarPerfil = new ComandoAsync(GuardarPerfilAsync, () => !Revisando && !_guardandoPerfil);
 
         _simulacionEncendida = Motor.Simulacion;
         // La página vive mientras el programa está abierto (se guarda y vuelve), así que no hace falta darse de baja.
@@ -158,6 +171,105 @@ public sealed class PaginaSeguridadModelo : Observable
 
     private int Informativos => _informe?.Puntos.Count(punto => punto.Estado == Semaforo.Info) ?? 0;
 
+    /// <summary>«Con tu perfil, mira primero: …», o vacío.</summary>
+    public string TextoPrioridades => _informe?.TextoPrioridades() ?? "";
+
+    public bool HayPrioridades => TextoPrioridades.Length > 0;
+
+    // ---------- Las tres preguntas del perfil ----------
+
+    /// <summary>El perfil con el que se ha hecho la revisión que se ve, por ejemplo «Portátil · Uso diario · …».</summary>
+    public string TextoPerfil => _informe?.Perfil is PerfilEquipo perfil
+        ? perfil.Describir() + (perfil.Elegido ? "" : " (propuesto)")
+        : "";
+
+    public string TextoPerfilAyuda => _informe?.Perfil is { Elegido: true }
+        ? "Lo contestaste tú. Puedes cambiarlo cuando quieras: solo cambia qué se mira primero y cuánto pesa cada aviso."
+        : "Lo propone el programa. Contesta las 3 preguntas para que la revisión se adapte a tu equipo.";
+
+    /// <summary>Si la tarjeta de las preguntas está desplegada. Empieza abierta si todavía no se han contestado.</summary>
+    public bool PerfilAbierto
+    {
+        get => _perfilAbierto;
+        set => Poner(ref _perfilAbierto, value);
+    }
+
+    /// <summary>Lo que dice el equipo de sí mismo: si tiene batería o no.</summary>
+    public string TextoBateria
+    {
+        get => _textoBateria;
+        private set => Poner(ref _textoBateria, value);
+    }
+
+    public bool EsEscritorio
+    {
+        get => _tipo == TipoDeEquipo.Escritorio;
+        set
+        {
+            if (value) CambiarPerfil(TipoDeEquipo.Escritorio, _uso, _redLocal);
+        }
+    }
+
+    public bool EsPortatil
+    {
+        get => _tipo == TipoDeEquipo.Portatil;
+        set
+        {
+            if (value) CambiarPerfil(TipoDeEquipo.Portatil, _uso, _redLocal);
+        }
+    }
+
+    public bool UsoTrabajo
+    {
+        get => _uso == UsoDelEquipo.TrabajoOEstudio;
+        set
+        {
+            if (value) CambiarPerfil(_tipo, UsoDelEquipo.TrabajoOEstudio, _redLocal);
+        }
+    }
+
+    public bool UsoDiario
+    {
+        get => _uso == UsoDelEquipo.Diario;
+        set
+        {
+            if (value) CambiarPerfil(_tipo, UsoDelEquipo.Diario, _redLocal);
+        }
+    }
+
+    public bool UsoGaming
+    {
+        get => _uso == UsoDelEquipo.Gaming;
+        set
+        {
+            if (value) CambiarPerfil(_tipo, UsoDelEquipo.Gaming, _redLocal);
+        }
+    }
+
+    public bool RedLocalSi
+    {
+        get => _redLocal;
+        set
+        {
+            if (value) CambiarPerfil(_tipo, _uso, true);
+        }
+    }
+
+    public bool RedLocalNo
+    {
+        get => !_redLocal;
+        set
+        {
+            if (value) CambiarPerfil(_tipo, _uso, false);
+        }
+    }
+
+    /// <summary>true si se ha marcado algo distinto de lo que usa la revisión que se ve.</summary>
+    public bool HayCambiosEnPerfil => _perfilTocado;
+
+    /// <summary>Guarda las tres respuestas (preferencias.json, aparte del respaldo) y repite la revisión. No cambia Windows.</summary>
+    public ComandoAsync GuardarPerfil { get; }
+
     // ---------- Los puntos ----------
 
     /// <summary>Los puntos agrupados por área, en el mismo orden que la consola.</summary>
@@ -176,10 +288,32 @@ public sealed class PaginaSeguridadModelo : Observable
 
     public ComandoAsync GuardarTexto { get; }
 
+    /// <summary>La casilla «Ocultar nombre de equipo y usuario»: marcada, el informe se puede compartir.</summary>
+    public bool OcultarNombres
+    {
+        get => _ocultarNombres;
+        set
+        {
+            if (Poner(ref _ocultarNombres, value)) Avisar(nameof(TextoNotaInforme));
+        }
+    }
+
+    /// <summary>Qué lleva el informe que se va a guardar, según la casilla.</summary>
+    public string TextoNotaInforme => _ocultarNombres
+        ? "El informe no lleva contraseñas, ni el nombre del equipo ni el de las cuentas: se cambian por [EQUIPO], [USUARIO] " +
+          "y [OTRA CUENTA], y tu carpeta personal aparece como %\u2060USERPROFILE\u2060%. El .md (Markdown) es texto con títulos " +
+          "y listas; el .txt es texto normal, para el Bloc de notas."
+        : "Sin la casilla, el informe lleva el nombre del equipo y el de las cuentas (nunca contraseñas): guárdalo solo para " +
+          "ti y no lo compartas. El .md (Markdown) es texto con títulos y listas; el .txt es texto normal.";
+
     // ---------- Lo que llama la página ----------
 
     /// <summary>La primera lectura: la revisión que ya hay (por ejemplo, la que pidió Inicio) o una nueva. Nunca falla.</summary>
-    public Task CargarAsync() => PedirAsync(() => UltimaAuditoria.ObtenerAsync());
+    public Task CargarAsync()
+    {
+        _ = LeerBateriaAsync();
+        return PedirAsync(() => UltimaAuditoria.ObtenerAsync());
+    }
 
     /// <summary>
     /// Cada vez que se enseña la página. Si una operación ha cambiado el equipo desde la última revisión, se repite
@@ -262,6 +396,17 @@ public sealed class PaginaSeguridadModelo : Observable
             .Select(grupo => new SeguridadArea(grupo.Key, grupo.Select(punto => new SeguridadPunto(punto)).ToList()))
             .ToList();
 
+        // Las preguntas enseñan el perfil de esta revisión, salvo que la persona esté cambiándolo.
+        if (informe.Perfil is PerfilEquipo perfil)
+        {
+            if (!_perfilTocado) PonerPerfil(perfil);
+            if (!_perfilYaMostrado)
+            {
+                _perfilYaMostrado = true;
+                PerfilAbierto = !perfil.Elegido;
+            }
+        }
+
         HayDatos = true;
         HayError = false;
         AvisarPuntuacion();
@@ -290,6 +435,97 @@ public sealed class PaginaSeguridadModelo : Observable
         Avisar(nameof(HaySinComprobar));
         Avisar(nameof(TextoInformativos));
         Avisar(nameof(HayInformativos));
+        Avisar(nameof(TextoPrioridades));
+        Avisar(nameof(HayPrioridades));
+        Avisar(nameof(TextoPerfil));
+        Avisar(nameof(TextoPerfilAyuda));
+    }
+
+    // ---------- Las tres preguntas ----------
+
+    /// <summary>Marca un perfil en las preguntas sin contarlo como cambio (viene de la revisión).</summary>
+    private void PonerPerfil(PerfilEquipo perfil)
+    {
+        _tipo = perfil.Tipo;
+        _uso = perfil.Uso;
+        _redLocal = perfil.RedLocal;
+        AvisarPreguntas();
+    }
+
+    /// <summary>La persona ha marcado una respuesta.</summary>
+    private void CambiarPerfil(TipoDeEquipo tipo, UsoDelEquipo uso, bool redLocal)
+    {
+        if (tipo == _tipo && uso == _uso && redLocal == _redLocal) return;
+        _tipo = tipo;
+        _uso = uso;
+        _redLocal = redLocal;
+        _perfilTocado = _informe?.Perfil is not PerfilEquipo actual
+            || actual.Tipo != tipo || actual.Uso != uso || actual.RedLocal != redLocal || !actual.Elegido;
+        AvisarPreguntas();
+    }
+
+    private void AvisarPreguntas()
+    {
+        Avisar(nameof(EsEscritorio));
+        Avisar(nameof(EsPortatil));
+        Avisar(nameof(UsoTrabajo));
+        Avisar(nameof(UsoDiario));
+        Avisar(nameof(UsoGaming));
+        Avisar(nameof(RedLocalSi));
+        Avisar(nameof(RedLocalNo));
+        Avisar(nameof(HayCambiosEnPerfil));
+    }
+
+    /// <summary>Guarda lo marcado y repite la revisión con ese perfil. Si no se puede guardar, se usa hasta cerrar el programa.</summary>
+    private async Task GuardarPerfilAsync()
+    {
+        var perfil = new PerfilEquipo(_tipo, _uso, _redLocal) { Elegido = true };
+        _guardandoPerfil = true;
+        Comando.Revisar();
+        try
+        {
+            UltimaAuditoria.PerfilElegido = perfil;
+            // La autoprueba no guarda preferencias: la carpeta de datos de la prueba se deja como estaba.
+            string? problema = App.EnAutoprueba ? null : await Task.Run(() => Auditoria.GuardarPerfil(perfil));
+            _perfilTocado = false;
+            Avisar(nameof(HayCambiosEnPerfil));
+            if (problema is null)
+            {
+                ServiciosUi.Avisar("Respuestas guardadas", "La revisión se repite con tu perfil. No se ha cambiado nada de Windows.",
+                    WpfUi.ControlAppearance.Success, WpfUi.SymbolRegular.CheckmarkCircle24);
+            }
+            else
+            {
+                ServiciosUi.Avisar("No se han podido guardar las respuestas",
+                    "Se usan hasta que cierres el programa. " + problema, WpfUi.ControlAppearance.Caution, WpfUi.SymbolRegular.Warning24);
+            }
+        }
+        catch (Exception e)
+        {
+            Bitacora.Escribir($"Seguridad: no se han podido guardar las respuestas: {e.GetType().Name}: {e.Message}");
+        }
+        finally
+        {
+            _guardandoPerfil = false;
+            Comando.Revisar();
+        }
+        await PedirAsync(() => UltimaAuditoria.ObtenerAsync(repetir: true));
+    }
+
+    /// <summary>Si el equipo tiene batería, para explicar por qué se propone «Portátil» o «Escritorio». Nunca falla.</summary>
+    private async Task LeerBateriaAsync()
+    {
+        try
+        {
+            PerfilEquipo propuesto = await Task.Run(Auditoria.PerfilPropuesto);
+            TextoBateria = propuesto.EsPortatil
+                ? "Este equipo tiene batería: por eso se propone «Portátil»."
+                : "Este equipo no tiene batería: por eso se propone «Escritorio».";
+        }
+        catch (Exception e)
+        {
+            Bitacora.Escribir($"Seguridad: no se ha podido saber si hay batería: {e.GetType().Name}: {e.Message}");
+        }
     }
 
     private void AlActualizarseLaAuditoria(object? sender, EventArgs e)
@@ -352,8 +588,10 @@ public sealed class PaginaSeguridadModelo : Observable
                 return;
             }
 
-            string ruta = await Task.Run(() => Auditoria.Guardar(informe, final));
-            ServiciosUi.Avisar("Informe guardado", ruta, WpfUi.ControlAppearance.Success, WpfUi.SymbolRegular.CheckmarkCircle24);
+            bool anonimo = OcultarNombres;
+            string ruta = await Task.Run(() => Auditoria.Guardar(informe, final, anonimo));
+            ServiciosUi.Avisar("Informe guardado", ruta + (anonimo ? " (sin el nombre del equipo ni el de las cuentas)" : " (con nombres)"),
+                WpfUi.ControlAppearance.Success, WpfUi.SymbolRegular.CheckmarkCircle24);
         }
         catch (Exception e)
         {
