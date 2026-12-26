@@ -27,6 +27,13 @@ internal static class Rutas
     /// <summary>El tema y las preguntas de la auditoría. Independiente del respaldo: «Revertir todo» no lo toca.</summary>
     public static string ArchivoPreferencias => Path.Combine(Datos, "preferencias.json");
 
-    /// <summary>Letra del disco donde está instalado Windows (casi siempre C).</summary>
-    public static char DiscoWindows => Windows[0];
+    /// <summary>
+    /// Letra del disco donde está instalado Windows, la de %SystemDrive% (casi siempre C). Sale de la carpeta de Windows
+    /// que da el propio sistema, no de la variable, que la puede cambiar quien abre el programa. Solo las pruebas
+    /// automáticas la cambian, para comprobar que ningún texto da por hecho que es la C.
+    /// </summary>
+    public static char DiscoWindows { get; set; } = LetraDe(Windows);
+
+    /// <summary>La letra del disco de una carpeta, en mayúscula. Si Windows no da la carpeta, la C.</summary>
+    internal static char LetraDe(string carpeta) => carpeta.Length > 0 ? char.ToUpperInvariant(carpeta[0]) : 'C';
 }

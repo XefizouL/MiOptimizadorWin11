@@ -63,7 +63,7 @@ jobs:
         run: |
           $informe = [xml](Get-Content TestResults/pruebas.trx -Raw)
           $total = [int]$informe.TestRun.ResultSummary.Counters.total
-          $minimo = 526 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
+          $minimo = 554 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
           if ($total -lt $minimo) { throw "Se han pasado $total pruebas y deberían ser al menos $minimo" }
           Write-Host "Pruebas pasadas: $total"
 
@@ -310,16 +310,13 @@ jobs:
       contents: write # Hace falta para crear la Release.
 
     steps:
+      # La Release solo lleva la ventana y su huella. La consola (MiOptimizadorWin11-CLI.exe) se sigue compilando y
+      # probando en los pasos de antes, pero no se publica: quien la quiera la encuentra en los archivos de cada
+      # compilación, en la pestaña Actions (lo explica el README, en «Sin ventana»).
       - name: Recoger la ventana que ha pasado las pruebas
         uses: actions/download-artifact@v8
         with:
           name: MiOptimizadorWin11
-          path: descarga
-
-      - name: Recoger la consola que ha pasado las pruebas
-        uses: actions/download-artifact@v8
-        with:
-          name: MiOptimizadorWin11-CLI
           path: descarga
 
       - name: Publicar la Release
@@ -328,38 +325,28 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $exes = 'MiOptimizadorWin11.exe', 'MiOptimizadorWin11-CLI.exe'
+          $exe = 'MiOptimizadorWin11.exe'
           $hay = @(Get-ChildItem -File | ForEach-Object Name)
-          if ($hay.Count -ne 2 -or @($exes | Where-Object { $hay -notcontains $_ }).Count) {
-            throw "Deberían estar justo $($exes -join ' y '), y hay: $($hay -join ', ')"
-          }
+          if ($hay.Count -ne 1 -or $hay[0] -ne $exe) { throw "Debería estar solo $exe, y hay: $($hay -join ', ')" }
 
-          # La etiqueta tiene que coincidir con la versión de los dos programas (lo que va antes del + en ProductVersion).
+          # La etiqueta tiene que coincidir con la versión del programa (lo que va antes del + en ProductVersion).
           if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Solo se publica desde una etiqueta v*.' }
           $version = $env:GITHUB_REF_NAME
-          foreach ($exe in $exes) {
-            $suya = 'v' + (Get-Item $exe).VersionInfo.ProductVersion.Split('+')[0]
-            if ($suya -ne $version) { throw "La etiqueta es $version, pero $exe dice ser $suya. Cambia <Version> en Directory.Build.props." }
-          }
+          $suya = 'v' + (Get-Item $exe).VersionInfo.ProductVersion.Split('+')[0]
+          if ($suya -ne $version) { throw "La etiqueta es $version, pero $exe dice ser $suya. Cambia <Version> en Directory.Build.props." }
 
           # Formato de sha256sum: la huella en minúsculas, dos espacios, el nombre del archivo y un salto de línea (LF).
-          $huellas = @{}
-          foreach ($exe in $exes) {
-            $huellas[$exe] = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-            [IO.File]::WriteAllText((Join-Path (Get-Location) "$exe.sha256"), "$($huellas[$exe])  $exe`n")
-          }
+          $huella = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path (Get-Location) "$exe.sha256"), "$huella  $exe`n")
 
           $repo = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY"
           $notas = @"
           Descarga **MiOptimizadorWin11.exe** y ábrelo: es el programa con ventana. No se instala, funciona en cualquier PC con Windows 11 y no hace falta cuenta de GitHub.
 
-          **MiOptimizadorWin11-CLI.exe** es lo mismo sin ventana: el menú de texto de siempre y órdenes como ``--estado`` o ``--revisar``, para scripts y tareas programadas. Para usar la ventana no hace falta.
-
-          - ¿Windows avisa o lo bloquea? Es porque no llevan firma digital: [qué hacer]($repo#si-windows-avisa-o-lo-bloquea).
+          - ¿Windows avisa o lo bloquea? Es porque no lleva firma digital: [qué hacer]($repo#si-windows-avisa-o-lo-bloquea).
           - La primera vez, enciende la simulación: verás lo que haría, sin cambiar nada.
-          - GitHub los ha compilado y probado en un Windows 11 de verdad: [ver las pruebas]($repo/actions/runs/$env:GITHUB_RUN_ID).
-          - SHA-256 de MiOptimizadorWin11.exe: ``$($huellas['MiOptimizadorWin11.exe'])``
-          - SHA-256 de MiOptimizadorWin11-CLI.exe: ``$($huellas['MiOptimizadorWin11-CLI.exe'])`` ([cómo comprobarlo]($repo#comprobar-la-descarga))
+          - GitHub lo ha compilado y probado en un Windows 11 de verdad: [ver las pruebas]($repo/actions/runs/$env:GITHUB_RUN_ID).
+          - SHA-256 de MiOptimizadorWin11.exe: ``$huella`` ([cómo comprobarlo]($repo#comprobar-la-descarga))
           "@
-          gh release create $version $exes[0] "$($exes[0]).sha256" $exes[1] "$($exes[1]).sha256" --target $env:GITHUB_SHA --title "MiOptimizadorWin11 $version" --notes $notas
+          gh release create $version $exe "$exe.sha256" --target $env:GITHUB_SHA --title "MiOptimizadorWin11 $version" --notes $notas
           if ($LASTEXITCODE -ne 0) { throw 'No se ha podido crear la Release' }

@@ -395,39 +395,54 @@ internal static class Motor
         return CarpetaDatos.Problema; // Sin carpeta no hay respaldo, y sin respaldo no se cambia nada.
     }
 
-    /// <summary>Crea un punto de restauración la primera vez que se va a escribir algo en esta sesión.</summary>
-    /// <returns>false si la persona prefiere no seguir.</returns>
+    /// <summary>
+    /// Crea un punto de restauración la primera vez que se va a escribir algo en esta sesión. Si Windows no deja, mira por
+    /// qué sin cambiar nada, lo explica y deja elegir: arreglarlo y volver a intentarlo, o seguir solo con el respaldo.
+    /// </summary>
+    /// <returns>false si la persona prefiere no seguir, o si no hay nadie delante y no se ha podido crear.</returns>
     private static bool AsegurarPuntoDeRestauracion()
     {
         if (PuntoResuelto) return true;
         Consola.Linea("  Creando un punto de restauración de Windows. Puede tardar un minuto...", ConsoleColor.DarkGray);
 
-        string? problema = PuntoRestauracion.Crear();
-        if (problema is not null)
+        FalloDeWindows? fallo = PuntoRestauracion.Crear();
+        while (fallo is not null)
         {
-            Bitacora.Escribir("Punto de restauración no creado: " + problema);
-            Consola.Aviso("No se ha podido crear el punto de restauración: " + problema);
-            Consola.Parrafo("Suele pasar cuando la Protección del sistema está apagada. Si la enciendo, se queda encendida: " +
-                "usa algo de espacio en el disco y la opción R no la apaga.");
-            if (Consola.Confirmar($"¿La enciendo en el disco {Rutas.DiscoWindows}: y lo vuelvo a intentar?", sinNadie: true))
+            DiagnosticoDelPunto diagnostico = PuntoRestauracion.Diagnosticar();
+            Bitacora.Escribir($"Punto de restauración no creado: {fallo}. {diagnostico.ParaElRegistro()}");
+            AvisoDelPunto.Explicar(fallo, diagnostico);
+
+            switch (Consola.Desatendida ? AvisoDelPunto.SinNadie(diagnostico) : AvisoDelPunto.Elegir(diagnostico))
             {
-                Bitacora.Escribir($"Se enciende la Protección del sistema en el disco {Rutas.DiscoWindows}:");
-                problema = PuntoRestauracion.ActivarProteccion() ?? PuntoRestauracion.Crear();
-                if (problema is not null) Consola.Aviso("Tampoco ha funcionado: " + problema);
+                case QueHacerSinPunto.Encender:
+                    Bitacora.Escribir($"Se enciende la Protección del sistema en el disco {diagnostico.Disco}:");
+                    Consola.Linea($"  Encendiendo la Protección del sistema en el disco {diagnostico.Disco}: y creando el punto...",
+                        ConsoleColor.DarkGray);
+                    fallo = PuntoRestauracion.ActivarProteccion() ?? PuntoRestauracion.Crear();
+                    if (fallo is not null && Consola.Desatendida)
+                    {
+                        Bitacora.Escribir("Tampoco ha funcionado: " + fallo);
+                        Consola.Aviso($"Tampoco ha funcionado. Lo que dice Windows: «{fallo}».");
+                        return false;
+                    }
+                    break;
+                case QueHacerSinPunto.Reintentar:
+                    Consola.Linea("  Intentándolo otra vez...", ConsoleColor.DarkGray);
+                    fallo = PuntoRestauracion.Crear();
+                    break;
+                case QueHacerSinPunto.SeguirSinPunto:
+                    Bitacora.Escribir("Se sigue sin punto de restauración, solo con el respaldo.");
+                    Consola.Linea("  Sigo sin punto de restauración, solo con el respaldo.", ConsoleColor.DarkGray);
+                    PuntoResuelto = true;
+                    return true;
+                default:
+                    return false;
             }
         }
 
-        if (problema is null)
-        {
-            Consola.Bien("Punto de restauración creado: «Antes de MiOptimizadorWin11».");
-            Bitacora.Escribir("Punto de restauración creado.");
-            PuntoResuelto = true;
-        }
-        else
-        {
-            PuntoResuelto = Consola.Confirmar(
-                "¿Sigo sin punto de restauración, solo con el respaldo backup_original.json?", sinNadie: false);
-        }
-        return PuntoResuelto;
+        Consola.Bien("Punto de restauración creado: «Antes de MiOptimizadorWin11».");
+        Bitacora.Escribir("Punto de restauración creado.");
+        PuntoResuelto = true;
+        return true;
     }
 }

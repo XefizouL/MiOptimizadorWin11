@@ -117,6 +117,11 @@ internal static class Nativo
         out DEVICE_SEEK_PENALTY_DESCRIPTOR salida, int bytesSalida,
         out uint bytesDevueltos, IntPtr superpuesto);
 
+    /// <summary>El nombre fijo de un disco, \\?\Volume{…}\, que no cambia aunque cambie su letra. Solo lo lee.</summary>
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetVolumeNameForVolumeMountPointW(string puntoDeMontaje, [Out] char[] nombre, uint caracteres);
+
     // ---------- Usuario de la sesión ----------
 
     public const int WTS_CURRENT_SESSION = -1;

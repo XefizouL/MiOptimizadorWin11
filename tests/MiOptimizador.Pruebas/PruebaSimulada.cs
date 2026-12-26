@@ -30,6 +30,9 @@ public abstract class PruebaSimulada : IDisposable
 
     protected PruebaSimulada()
     {
+        // Antes de preparar el Windows simulado: su Protección del sistema se apunta en el disco de Windows.
+        Rutas.DiscoWindows = Rutas.LetraDe(Rutas.Windows);
+        Consola.EnVentana = false;
         Windows = CrearWindows11();
         Plataforma.Registro = Windows;
         Plataforma.Servicios = Windows;
@@ -125,6 +128,11 @@ public abstract class PruebaSimulada : IDisposable
         // ...y las carpetas del Registro donde el programa crea los que faltan.
         windows.PonerValor(@"HKLM\SOFTWARE\Policies\Microsoft", "Otra", 1);
         windows.PonerValor(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore", "RPSessionInterval", 1);
+        // La Protección del sistema, encendida en el disco de Windows, y los servicios que hacen falta para crear puntos.
+        windows.ProteccionDelSistema = true;
+        windows.PonerServicio("VSS", new EstadoServicio(TipoInicio.Manual, Retrasado: false, EnMarcha: false));
+        windows.PonerServicio("swprv", new EstadoServicio(TipoInicio.Manual, Retrasado: false, EnMarcha: false));
+        windows.PonerServicio("EventSystem", new EstadoServicio(TipoInicio.Automatico, Retrasado: false, EnMarcha: true));
 
         windows.PonerServicio("DiagTrack", new EstadoServicio(TipoInicio.Automatico, Retrasado: true, EnMarcha: true));
         windows.PonerServicio("WSAIFabricSvc", new EstadoServicio(TipoInicio.Manual, Retrasado: false, EnMarcha: false));

@@ -1075,6 +1075,41 @@ public sealed partial class PruebasSeguridad
         Assert.Equal(@"[DOMINIO]\[OTRA CUENTA] y Lolailo", limpio);
     }
 
+    [Fact]
+    public void Las_cuentas_de_una_o_dos_letras_se_tapan_detras_del_equipo_sin_mirar_mayusculas()
+    {
+        static string Limpiar(string texto) => InformeSeguridad.QuitarDatosPersonales(texto, null, "TALLER-07", ["Jo"]);
+
+        Assert.Equal(@"[EQUIPO]\[USUARIO] y Jo", Limpiar(@"TALLER-07\Jo y Jo"));
+        Assert.Equal(@"[EQUIPO]\[USUARIO]", Limpiar(@"taller-07\JO"));
+        Assert.Equal(@"[EQUIPO]\Jorge", Limpiar(@"TALLER-07\Jorge")); // Otra cuenta que empieza igual: no es la suya.
+        Assert.Equal("Jo ha entrado: es la cuenta de siempre", Limpiar("Jo ha entrado: es la cuenta de siempre"));
+    }
+
+    [Fact]
+    public void Si_el_equipo_tambien_es_corto_se_tapan_los_dos_pero_no_dentro_de_una_ruta()
+    {
+        static string Limpiar(string texto) => InformeSeguridad.QuitarDatosPersonales(texto, null, "PC", ["VM"]);
+
+        Assert.Equal(@"[EQUIPO]\[USUARIO] y [EQUIPO]\[USUARIO]", Limpiar(@"PC\VM y pc\vm"));
+        Assert.Equal(@"[EQUIPO]\Administrador", Limpiar(@"PC\Administrador"));
+        // Sueltas son palabras del texto, y en una ruta lo que va delante de la barra es una carpeta.
+        Assert.Equal("La VM de PC", Limpiar("La VM de PC"));
+        Assert.Equal(@"D:\Juegos\PC\VM\partida.sav", Limpiar(@"D:\Juegos\PC\VM\partida.sav"));
+    }
+
+    [Fact]
+    public void Las_cuentas_cortas_apuntadas_al_revisar_se_tapan_detras_de_su_dominio()
+    {
+        var cortos = new Dictionary<string, string> { ["AD"] = Auditoria.MarcaDominio, ["Al"] = InformeSeguridad.MarcaOtraCuenta };
+        var largo = new Dictionary<string, string> { ["CONTOSO"] = Auditoria.MarcaDominio, ["Al"] = InformeSeguridad.MarcaOtraCuenta };
+
+        Assert.Equal(@"[DOMINIO]\[OTRA CUENTA] y Al",
+            InformeSeguridad.QuitarDatosPersonales(@"AD\Al y Al", cortos, "TALLER-07", []));
+        Assert.Equal(@"[DOMINIO]\[OTRA CUENTA]", InformeSeguridad.QuitarDatosPersonales(@"ad\AL", cortos, "TALLER-07", []));
+        Assert.Equal(@"[DOMINIO]\[OTRA CUENTA]", InformeSeguridad.QuitarDatosPersonales(@"contoso\al", largo, "TALLER-07", []));
+    }
+
     // ---------- Ayudantes ----------
 
     private static string NetbiosDeLaRed =>

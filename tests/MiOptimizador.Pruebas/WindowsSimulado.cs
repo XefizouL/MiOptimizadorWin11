@@ -28,8 +28,51 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
     /// <summary>Se llama justo antes de cada cambio.</summary>
     public Action<string>? AntesDeCambiar { get; set; }
 
-    public bool ProteccionDelSistema { get; set; } = true;
+    /// <summary>Donde Windows apunta en qué discos está encendida la Protección del sistema, con una línea por disco.</summary>
+    public const string DiscosProtegidos = @"HKLM\" + PuntoRestauracion.RutaDiscosProtegidos;
+
+    /// <summary>
+    /// La Protección del sistema en el disco de Windows (Rutas.DiscoWindows). Como en Windows, está apuntada en el Registro:
+    /// una línea como \\?\Volume{…}\:(C%3A) por cada disco protegido, y sin ninguno, ni siquiera el valor.
+    /// </summary>
+    public bool ProteccionDelSistema
+    {
+        get => Valor(DiscosProtegidos, PuntoRestauracion.ValorDiscosProtegidos) is string[] discos &&
+            discos.Any(linea => linea.EndsWith($"({Rutas.DiscoWindows}%3A)", StringComparison.OrdinalIgnoreCase));
+        set
+        {
+            if (value)
+            {
+                PonerValor(DiscosProtegidos, PuntoRestauracion.ValorDiscosProtegidos,
+                    new[] { @"\\?\Volume{5a1c3e2b-7d4f-4c1a-9b8e-2f6d0c3a1b9e}\:(" + Rutas.DiscoWindows + "%3A)" },
+                    RegistryValueKind.MultiString);
+            }
+            else
+            {
+                _valores.Remove($"{DiscosProtegidos}|{PuntoRestauracion.ValorDiscosProtegidos}");
+            }
+        }
+    }
+
+    /// <summary>false: Windows no deja crear puntos por algo que el programa no puede ver, y contesta <see cref="FalloAlCrearPuntos"/>.</summary>
     public bool SePuedenCrearPuntos { get; set; } = true;
+
+    /// <summary>
+    /// Lo que contesta PowerShell entonces. Por defecto, un error sin recoger, tal como lo escribe PowerShell: el mensaje,
+    /// partido en dos líneas porque es largo, dónde ha fallado y el código.
+    /// </summary>
+    public ResultadoProceso FalloAlCrearPuntos { get; set; } = new(1, "",
+        "Checkpoint-Computer : Este comando no se puede ejecutar debido al siguiente error: El servidor RPC no está\r\n" +
+        "disponible. (Excepción de HRESULT: 0x800706BA)\r\n" +
+        "En línea: 1 Carácter: 107\r\n" +
+        "+ ... ; Checkpoint-Computer -Description 'Antes de MiOptimizadorWin11' -Re ...\r\n" +
+        "+       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\r\n" +
+        "    + CategoryInfo          : NotSpecified: (:) [Checkpoint-Computer], COMException\r\n" +
+        "    + FullyQualifiedErrorId : ExceptionOnCheckpointComputer,Microsoft.PowerShell.Commands.CheckpointComputerCommand\r\n");
+
+    /// <summary>Lo que dice Windows, en español, cuando Restaurar sistema o un servicio que necesita están deshabilitados.</summary>
+    public const string ServicioDeshabilitado = "Este comando no se puede ejecutar debido al siguiente error: No se puede iniciar " +
+        "el servicio, ya sea porque está deshabilitado o porque no tiene dispositivos habilitados asociados a él.";
 
     /// <summary>Lo que hay elegido. Windows lo recuerda aunque SysMain esté parado.</summary>
     public bool CompresionDeMemoria { get; private set; } = true;
@@ -245,14 +288,21 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         }
         if (orden.Contains("Checkpoint-Computer"))
         {
-            if (!ProteccionDelSistema || !SePuedenCrearPuntos) return Mal("la Protección del sistema está apagada");
+            if (!SePuedenCrearPuntos) return FalloAlCrearPuntos;
+            // Como Windows: con la directiva DisableSR, con la Protección apagada o sin uno de sus servicios, se niega
+            // con ServiceDisabled. Lo que llega es la línea con la que lo explican las órdenes del programa.
+            if (!ProteccionDelSistema || Directiva("DisableSR") || PuntoRestauracion.Servicios.Any(Deshabilitado))
+                return new ResultadoProceso(2, $"{ResultadoProceso.Marca}ServiceDisabled|{ServicioDeshabilitado}\r\n", "");
             Anotar("punto de restauración");
             return Bien();
         }
         if (orden.Contains("Enable-ComputerRestore"))
         {
-            Anotar("encender la Protección del sistema");
-            ProteccionDelSistema = true;
+            // Solo se enciende en el disco que se le dice: -Drive 'C:\'.
+            int disco = orden.IndexOf("-Drive '", StringComparison.Ordinal);
+            char letra = disco >= 0 ? orden[disco + "-Drive '".Length] : '?';
+            Anotar($"encender la Protección del sistema en {letra}:");
+            if (letra == Rutas.DiscoWindows) ProteccionDelSistema = true;
             return Bien();
         }
         if (orden.Contains("Remove-Appx"))
@@ -286,6 +336,12 @@ internal sealed class WindowsSimulado : IRegistro, IServicios, ITareas, IEnergia
         if (orden == "ipconfig.exe /flushdns" || orden.Contains("Optimize-Volume")) return Bien();
         return Mal("la simulación no conoce esta orden: " + orden);
     }
+
+    private bool Directiva(string nombre) =>
+        Valor(@"HKLM\" + PuntoRestauracion.RutaDirectivas, nombre) is int valor && valor != 0;
+
+    private bool Deshabilitado(ServicioDelPunto servicio) =>
+        _servicios.TryGetValue(servicio.Nombre, out EstadoServicio? estado) && estado.Inicio == TipoInicio.Deshabilitado;
 
     private static ResultadoProceso Bien(string salida = "") => new(0, salida, "");
 
