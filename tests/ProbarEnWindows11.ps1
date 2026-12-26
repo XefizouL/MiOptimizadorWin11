@@ -647,14 +647,16 @@ function Probar-SinPuntoDeRestauracion {
     Write-Host "Discos con la Protección del sistema, según Windows: $(Leer-DiscosProtegidos)"
 
     # Sin swprv. Si estaba en marcha, se para: deshabilitarlo no para lo que ya está funcionando.
+    # Los puntos se cuentan antes de quitarlo y después de devolverlo: sin swprv, Windows no da la lista de puntos (en la
+    # máquina virtual de la 2.1.1 daba 0 de 16), y contarlos entonces no diría si el programa ha creado alguno.
     $inicioDeSwprv = (Get-Service swprv).StartType
+    $puntosAntes = Contar-Puntos
     try {
         Set-Service swprv -StartupType Disabled
         Stop-Service swprv -Force -ErrorAction SilentlyContinue
         try { (Get-Service swprv).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
         $parado = "$((Get-Service swprv).Status)"
         $antes = Leer-Windows
-        $puntosAntes = @(Leer-Puntos).Count
         $salida = Usar-Programa '--aplicar-seguro'
         $despues = Leer-Windows
         $sigue = "$((Get-Service swprv).StartType)"
@@ -662,6 +664,7 @@ function Probar-SinPuntoDeRestauracion {
     finally {
         Set-Service swprv -StartupType $inicioDeSwprv
     }
+    $puntosDespues = Contar-Puntos
     $texto = $salida.Texto -replace '\s+', ' '
     $diferencias = @(Comparar-Fotos $antes $despues)
     Comprobar-Que 'Sin el servicio swprv: no crea el punto, dice qué servicio es y cómo suele estar, y no sigue' (
@@ -669,8 +672,8 @@ function Probar-SinPuntoDeRestauracion {
         $texto -match 'normalmente está en «Manual»' -and $texto -notmatch 'Protección del sistema está apagada') (
         "código $($salida.Codigo), swprv antes de empezar: $parado")
     Comprobar-Que 'Sin el servicio swprv: no lo cambia ni cambia nada, ni crea respaldo ni punto de restauración' (
-        $sigue -eq 'Disabled' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
-        "swprv: $sigue" + $(if ($diferencias) { '; ' + (Explicar-Diferencias $diferencias $antes $despues) }))
+        $sigue -eq 'Disabled' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and $puntosDespues -eq $puntosAntes) (
+        "swprv: $sigue; puntos: $puntosAntes → $puntosDespues" + $(if ($diferencias) { '; ' + (Explicar-Diferencias $diferencias $antes $despues) }))
 
     # Sin la Protección del sistema y sin swprv, con el menú. Donde la Protección nunca se ha encendido, Windows no crea
     # puntos sin ella («ServiceDisabled»): así pasó en la máquina virtual. Pero aquí ya se ha encendido, y apagándola
@@ -680,6 +683,7 @@ function Probar-SinPuntoDeRestauracion {
     # sobren, el menú del punto no las conoce y vuelve a preguntar. Intro es no seguir. El 0 lo recoge el «Pulsa Intro»
     # del final, y después el menú se cierra al no haber más teclas.
     $inicioDeSwprv = (Get-Service swprv).StartType
+    $puntosAntes = Contar-Puntos # Antes de quitar nada, por lo mismo que arriba.
     try {
         Disable-ComputerRestore -Drive "$disco\"
         Set-Service swprv -StartupType Disabled
@@ -687,16 +691,15 @@ function Probar-SinPuntoDeRestauracion {
         try { (Get-Service swprv).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
         Write-Host "Discos con la Protección del sistema, con la del $disco apagada: $(Leer-DiscosProtegidos)"
         $antes = Leer-Windows
-        $puntosAntes = Contar-Puntos
         $salida = Usar-Programa -Teclas (@('1') + @('S') * 16 + @('', '0'))
         $despues = Leer-Windows
-        $puntosDespues = Contar-Puntos
         $protegidos = Leer-DiscosProtegidos
         $sigue = "$((Get-Service swprv).StartType)"
     }
     finally {
         try { Set-Service swprv -StartupType $inicioDeSwprv } finally { Enable-ComputerRestore -Drive "$disco\" }
     }
+    $puntosDespues = Contar-Puntos # Ya con swprv y la Protección devueltos.
     Write-Host "Discos con la Protección del sistema, al terminar: $protegidos"
     $texto = $salida.Texto -replace '\s+', ' '
     $diferencias = @(Comparar-Fotos $antes $despues)
