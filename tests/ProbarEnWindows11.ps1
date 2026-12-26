@@ -672,29 +672,51 @@ function Probar-SinPuntoDeRestauracion {
         $sigue -eq 'Disabled' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
         "swprv: $sigue" + $(if ($diferencias) { '; ' + (Explicar-Diferencias $diferencias $antes $despues) }))
 
-    # Sin la Protección del sistema, con el menú: ofrece encenderla y se contesta solo Intro (no seguir). Las S contestan
-    # que sí a las preguntas del perfil Seguro, que son menos de doce; las que sobren, el menú del punto no las conoce y
-    # vuelve a preguntar. El 0 lo recoge el «Pulsa Intro» del final, y después el menú se cierra al no haber más teclas.
+    # Sin la Protección del sistema y sin swprv, con el menú. Donde la Protección nunca se ha encendido, Windows no crea
+    # puntos sin ella («ServiceDisabled»): así pasó en la máquina virtual. Pero aquí ya se ha encendido, y apagándola
+    # después Windows los sigue creando. Por eso se quita también swprv: así no puede crearlo, y se comprueba que el
+    # programa ve la Protección apagada en el disco de Windows, que no ofrece encenderla (no bastaría) y que, si no se
+    # elige nada, no cambia nada. Las S contestan que sí a las preguntas del perfil Seguro, que son menos de doce; las que
+    # sobren, el menú del punto no las conoce y vuelve a preguntar. Intro es no seguir. El 0 lo recoge el «Pulsa Intro»
+    # del final, y después el menú se cierra al no haber más teclas.
+    $inicioDeSwprv = (Get-Service swprv).StartType
     try {
         Disable-ComputerRestore -Drive "$disco\"
+        Set-Service swprv -StartupType Disabled
+        Stop-Service swprv -Force -ErrorAction SilentlyContinue
+        try { (Get-Service swprv).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
         Write-Host "Discos con la Protección del sistema, con la del $disco apagada: $(Leer-DiscosProtegidos)"
         $antes = Leer-Windows
         $puntosAntes = Contar-Puntos
         $salida = Usar-Programa -Teclas (@('1') + @('S') * 16 + @('', '0'))
         $despues = Leer-Windows
         $puntosDespues = Contar-Puntos
+        $protegidos = Leer-DiscosProtegidos
+        $sigue = "$((Get-Service swprv).StartType)"
     }
     finally {
-        Enable-ComputerRestore -Drive "$disco\"
+        try { Set-Service swprv -StartupType $inicioDeSwprv } finally { Enable-ComputerRestore -Drive "$disco\" }
     }
+    Write-Host "Discos con la Protección del sistema, al terminar: $protegidos"
     $texto = $salida.Texto -replace '\s+', ' '
     $diferencias = @(Comparar-Fotos $antes $despues)
-    Comprobar-Que "Sin la Protección del sistema: dice que está apagada en el disco $disco, que da igual dónde esté el programa, y ofrece encenderla" (
+    # Lo que diga el programa de la Protección tiene que ser lo que dice Windows al terminar. Si Windows la ha vuelto a
+    # encender él solo al intentar crear el punto, queda apuntado: no lo ha hecho el programa (eso lo mira la segunda).
+    $encendida = $protegidos -like "*($($disco.TrimEnd(':'))%3A)*"
+    if ($encendida) {
+        $resumen.Add("[----] Sin la Protección del sistema: Windows la ha vuelto a encender él solo en el disco $disco al intentar crear el punto")
+    }
+    $loDeLaProteccion = $(if ($encendida) { $texto -notmatch 'Protección del sistema está apagada' } else {
         $texto -match "La Protección del sistema está apagada en el disco $disco" -and $texto -match 'no hace falta moverlo' -and
-        $texto -match "\[E\] Encender la Protección del sistema en el disco $disco") $(if ($texto -notmatch 'apagada en el disco') { 'no dice que esté apagada' })
-    Comprobar-Que 'Sin la Protección del sistema: si no se elige nada, no cambia nada, ni crea respaldo ni punto de restauración' (
-        $texto -match 'Cancelado\. No se ha cambiado nada' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and
-        $puntosDespues -eq $puntosAntes) (Explicar-Diferencias $diferencias $antes $despues)
+        $texto -match "habrá que encender también la Protección del sistema en el disco $disco" })
+    Comprobar-Que "Sin la Protección del sistema ni swprv: dice lo mismo que Windows de la Protección en el disco $disco, que da igual dónde esté el programa, y no ofrece encenderla" (
+        $loDeLaProteccion -and $texto -match '\(swprv\) está deshabilitado' -and $texto -match '\[V\] Abrir «Servicios» de Windows' -and
+        $texto -match '\[C\] Continuar sin punto de restauración' -and $texto -notmatch '\[E\] Encender') (
+        $(if (-not $loDeLaProteccion) { "Protección según Windows: $protegidos" } elseif ($texto -match '\[E\] Encender') { 'ofrece encenderla' }))
+    Comprobar-Que 'Sin la Protección del sistema ni swprv: si no se elige nada, no cambia nada (tampoco el servicio ni la Protección), ni crea respaldo ni punto de restauración' (
+        $texto -match 'Cancelado\. No se ha cambiado nada' -and $texto -notmatch 'Encendiendo la Protección' -and $sigue -eq 'Disabled' -and
+        $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and $puntosDespues -eq $puntosAntes) (
+        "swprv: $sigue; puntos: $puntosAntes → $puntosDespues" + $(if ($diferencias) { '; ' + (Explicar-Diferencias $diferencias $antes $despues) }))
 
     # Si algo de lo de arriba ha fallado y se ha llegado a cambiar algo, se deshace aquí, para que lo que sigue empiece limpio.
     if (Test-Path $respaldo) {
