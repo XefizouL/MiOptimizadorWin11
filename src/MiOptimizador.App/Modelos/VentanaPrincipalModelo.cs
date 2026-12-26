@@ -42,6 +42,8 @@ public sealed class VentanaPrincipalModelo : Observable
         {
             if (value < (int)ModoTema.Sistema || value > (int)ModoTema.Oscuro || value == (int)Tema.Modo) return;
             Tema.Aplicar((ModoTema)value);
+            // Se recuerda para la próxima vez (preferencias.json, aparte del respaldo). La autoprueba no lo guarda.
+            if (!App.EnAutoprueba) Tema.Recordar((ModoTema)value);
             Avisar(nameof(TemaElegido));
         }
     }
@@ -68,7 +70,7 @@ public sealed class VentanaPrincipalModelo : Observable
     {
         string? version = typeof(VentanaPrincipalModelo).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(version)) return "2.0.0";
+        if (string.IsNullOrWhiteSpace(version)) return "2.1.0";
         int mas = version.IndexOf('+');
         return mas > 0 ? version[..mas] : version;
     }

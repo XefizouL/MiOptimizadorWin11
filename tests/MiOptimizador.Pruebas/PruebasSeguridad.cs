@@ -12,7 +12,7 @@ namespace MiOptimizadorWin11.Pruebas;
 /// cambia nada y el informe guardado no lleva datos personales. Lo que no está en el Registro (WMI, COM, funciones
 /// nativas) sale de <see cref="FuentesSeguridadSimuladas"/>: por defecto, un equipo bien protegido.
 /// </summary>
-public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
+public sealed partial class PruebasSeguridad : PruebaSimulada, IDisposable
 {
     private const string VersionDeWindows = @"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
     private const string Uac = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System";
@@ -25,6 +25,8 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
     private const string PausaDeUpdate = @"HKLM\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings";
     private const string Run = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     private const string MarcasRun = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    private const string Lsa = @"HKLM\SYSTEM\CurrentControlSet\Control\Lsa";
 
     private const string TituloSmb1 = "SMBv1 (protocolo antiguo)";
 
@@ -60,6 +62,13 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 
     // ---------- Todo junto ----------
 
+    /// <summary>Lo que en un equipo bien protegido solo informa: no es ni bueno ni malo, depende de cada uno.</summary>
+    private static readonly string[] InformativosDeUnEquipoSano =
+    [
+        "Acceso controlado a carpetas", "Reglas ASR", "Administradores del equipo", "Credential Guard", "Nombres en la red local",
+        "Servidores DNS",
+    ];
+
     [Fact]
     public void Un_equipo_bien_protegido_sale_todo_en_verde_y_con_100_puntos()
     {
@@ -67,32 +76,40 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 
         InformeSeguridad informe = Auditoria.Revisar();
 
-        Assert.Equal(15, informe.Puntos.Count);
-        Assert.All(informe.Puntos, punto => EsDeColor("Verde", punto));
+        Assert.Equal(43, informe.Puntos.Count);
+        Assert.Equal(InformativosDeUnEquipoSano,
+            informe.Puntos.Where(punto => punto.Estado == Semaforo.Info).Select(punto => punto.Titulo));
+        Assert.All(informe.Puntos.Where(punto => punto.Estado != Semaforo.Info), punto => EsDeColor("Verde", punto));
         Assert.All(informe.Puntos, punto => Assert.False(string.IsNullOrWhiteSpace(punto.Resumen)));
         Assert.Equal(100, informe.Puntuacion);
-        Assert.Equal("100 de 100 (15 bien, 0 a revisar, 0 con riesgo)", informe.TextoPuntuacion());
+        Assert.Equal("100 de 100 (37 bien, 0 a revisar, 0 con riesgo)", informe.TextoPuntuacion());
         Assert.Equal("Windows 11 Pro 25H2 (compilación 26200.7462)", informe.Windows);
     }
 
     [Fact]
-    public void Los_puntos_salen_agrupados_en_las_ocho_areas_y_en_su_orden()
+    public void Los_puntos_salen_agrupados_en_las_doce_areas_y_en_su_orden()
     {
         string[] areas =
         [
-            "Antivirus", "Cortafuegos", "SmartScreen y Smart App Control", "Control de cuentas", "Arranque y disco", "Red",
-            "Windows Update", "Programas de inicio",
+            "Antivirus", "Cortafuegos", "SmartScreen y Smart App Control", "Control de cuentas", "Núcleo y credenciales",
+            "Arranque y disco", "Compatibilidad antitrampas", "Red", "Nombres y DNS", "Windows Update", "Programas de inicio",
+            "Rastros sospechosos",
         ];
         Assert.Equal(areas, Auditoria.Areas);
 
-        IReadOnlyList<PuntoSeguridad> puntos = Auditoria.Revisar().Puntos;
+        // La de los antitrampas solo sale si la persona juega.
+        foreach (UsoDelEquipo uso in Enum.GetValues<UsoDelEquipo>())
+        {
+            IReadOnlyList<PuntoSeguridad> puntos = Auditoria.Revisar(new PerfilEquipo(TipoDeEquipo.Escritorio, uso, false)).Puntos;
 
-        List<string> grupos = puntos
-            .Where((punto, i) => i == 0 || punto.Area != puntos[i - 1].Area)
-            .Select(punto => punto.Area)
-            .ToList();
-        Assert.Equal(areas, grupos);
-        Assert.Equal(puntos.Count, puntos.Select(punto => punto.Titulo).Distinct().Count());
+            List<string> grupos = puntos
+                .Where((punto, i) => i == 0 || punto.Area != puntos[i - 1].Area)
+                .Select(punto => punto.Area)
+                .ToList();
+            Assert.Equal(areas.Where(area => uso == UsoDelEquipo.Gaming || area != "Compatibilidad antitrampas"), grupos);
+            Assert.Equal(puntos.Count, puntos.Select(punto => punto.Titulo).Distinct().Count());
+            Assert.Equal(uso == UsoDelEquipo.Gaming ? 44 : 43, puntos.Count);
+        }
     }
 
     [Fact]
@@ -126,13 +143,15 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 
         InformeSeguridad informe = Auditoria.Revisar();
 
-        PuntoSeguridad antivirus = Assert.Single(informe.Puntos, punto => punto.Estado != Semaforo.Verde);
+        PuntoSeguridad antivirus = Assert.Single(informe.Puntos, punto => punto.Estado == Semaforo.SinDatos);
         Assert.Equal("Antivirus", antivirus.Titulo);
-        Assert.Equal(Semaforo.SinDatos, antivirus.Estado);
         Assert.Equal("No se ha podido comprobar.", antivirus.Resumen);
         Assert.Equal("Error inesperado al comprobarlo (InvalidOperationException).", Assert.Single(antivirus.Detalle));
+        // Los demás ajustes de Defender se siguen revisando: salen de otra pregunta y del Registro.
+        Assert.Equal(InformativosDeUnEquipoSano,
+            informe.Puntos.Where(punto => punto.Estado == Semaforo.Info).Select(punto => punto.Titulo));
         Assert.Equal(100, informe.Puntuacion); // Lo que no se ha podido comprobar no cuenta.
-        Assert.Equal("100 de 100 (14 bien, 0 a revisar, 0 con riesgo, 1 sin poder comprobar)", informe.TextoPuntuacion());
+        Assert.Equal("100 de 100 (36 bien, 0 a revisar, 0 con riesgo, 1 sin poder comprobar)", informe.TextoPuntuacion());
     }
 
     [Fact]
@@ -143,17 +162,29 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 
         InformeSeguridad informe = Auditoria.Revisar();
 
-        Assert.Equal(15, informe.Puntos.Count);
+        Assert.Equal(43, informe.Puntos.Count);
         string[] sinDatos =
         [
-            "Antivirus", "Control de cuentas", "Integridad de memoria", "Arranque seguro", "Chip de seguridad (TPM)",
-            "Cifrado del disco", TituloSmb1, "Puertos abiertos", "Actualizaciones", "Programas de inicio",
+            "Antivirus", "Protección en la nube", "Aplicaciones no deseadas (PUA)", "Acceso controlado a carpetas",
+            "Control de cuentas", "Administradores del equipo", "Cuenta de invitado", "Credential Guard",
+            "Protección DMA del kernel", "Integridad de memoria", "Arranque seguro", "Chip de seguridad (TPM)",
+            "Cifrado del disco", "Disco del sistema (GPT y UEFI)", TituloSmb1, "Firma SMB", "Puertos abiertos", "Archivo hosts",
+            "Servidores DNS", "Actualizaciones", "Programas de inicio", "Tareas programadas", "Suscripciones de WMI",
+            "Trabajos de BITS", "Registros de eventos borrados", "Cambios en Microsoft Defender", "Cortafuegos apagado",
         ];
         Assert.Equal(sinDatos, informe.Puntos.Where(punto => punto.Estado == Semaforo.SinDatos).Select(punto => punto.Titulo));
         Assert.All(informe.Puntos.Where(punto => punto.Estado == Semaforo.SinDatos), punto => Assert.NotEmpty(punto.Detalle));
-        // Lo que sale del Registro se sigue revisando.
-        string[] verdes = ["Cortafuegos", "SmartScreen", "Smart App Control", "Protección de administrador", "Escritorio remoto"];
+        // Lo que sale del Registro y de los servicios se sigue revisando.
+        string[] verdes =
+        [
+            "Exclusiones del antivirus", "Cortafuegos", "SmartScreen", "Smart App Control", "Protección de administrador",
+            "Inicio de sesión automático", "Protección LSA", "Controladores vulnerables", "NTLMv1 (contraseñas antiguas en red)",
+            "Escritorio remoto", "Acceso remoto", "Cifrado de las conexiones (TLS)", "Programas desviados (IFEO)",
+            "Servicios con la ruta sin comillas",
+        ];
         Assert.Equal(verdes, informe.Puntos.Where(punto => punto.Estado == Semaforo.Verde).Select(punto => punto.Titulo));
+        Assert.Equal(["Reglas ASR", "Nombres en la red local"],
+            informe.Puntos.Where(punto => punto.Estado == Semaforo.Info).Select(punto => punto.Titulo));
         Assert.Empty(Windows.Sucesos);
     }
 
@@ -908,8 +939,10 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 
         Assert.Equal("Titulo|AUDITORÍA DE SEGURIDAD (solo lectura)", pantalla.Llamadas[0]);
         Assert.Equal("Campo|Windows|Windows 11 Pro 25H2 (compilación 26200.7462)|", pantalla.Llamadas[1]);
-        Assert.StartsWith("Campo|Puntuación|", pantalla.Llamadas[2]);
-        Assert.Equal(Auditoria.Areas.Select(area => "Seccion|" + area.ToUpperInvariant()),
+        Assert.Equal("Campo|Perfil|Escritorio · Uso diario · Sin carpetas compartidas ni NAS (propuesto: se cambia en la " +
+            "página «Seguridad» de la ventana)|", pantalla.Llamadas[2]);
+        Assert.StartsWith("Campo|Puntuación|", pantalla.Llamadas[3]);
+        Assert.Equal(Auditoria.Areas.Where(area => area != "Compatibilidad antitrampas").Select(area => "Seccion|" + area.ToUpperInvariant()),
             pantalla.Llamadas.Where(llamada => llamada.StartsWith("Seccion|", StringComparison.Ordinal)));
         Assert.Contains("Campo|Control de cuentas|[RIESGO] El Control de cuentas (UAC) está desactivado: cualquier programa " +
             "puede cambiar Windows sin pedir permiso.|Red", pantalla.Llamadas);
@@ -945,11 +978,12 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
             Assert.DoesNotContain(perfil, exportado, StringComparison.OrdinalIgnoreCase);
             Assert.Contains(@"%USERPROFILE%\AppData\Local\Temp\rara.exe", exportado);
             Assert.DoesNotContain("OtraPersona", exportado);
-            Assert.Contains("(otra cuenta)", exportado);
             Assert.Contains(@"C:\Users\Public\Documents\nota.exe", exportado);
             NoApareceComoPalabra(Environment.MachineName, exportado, RegexOptions.IgnoreCase);
             NoApareceComoPalabra(Environment.UserName, exportado, RegexOptions.None);
         }
+        Assert.Contains(@"De otra cuenta: C:\Users\[OTRA CUENTA]\AppData\Roaming\otra.exe", texto);
+        Assert.Contains(@"De otra cuenta: C:\Users\\\[OTRA CUENTA\]\AppData\Roaming\otra.exe", markdown);
         Assert.StartsWith("AUDITORÍA DE SEGURIDAD (solo lectura: no cambia nada)", texto);
         Assert.Contains("[RIESGO] Programas de inicio: Un programa de inicio tiene señales de peligro.", texto);
         Assert.Contains("   Dónde se mira: Configuración > Aplicaciones > Inicio (ms-settings:startupapps)", texto);
@@ -1000,12 +1034,18 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
         Assert.True(Enum.Parse<Semaforo>(esperado) == punto.Estado,
             $"«{punto.Titulo}» debería salir en {esperado} y sale en {punto.Estado}: {punto.Resumen}");
 
-    /// <summary>Lo que falta para que todo salga en verde: arranque seguro, Smart App Control y protección de administrador.</summary>
+    /// <summary>
+    /// Lo que falta para que todo salga en verde: arranque seguro, Smart App Control, protección de administrador,
+    /// protección LSA (pedida y en marcha) y el servicio BITS en marcha (si no, sus trabajos no se miran).
+    /// </summary>
     private void PonerTodoEnVerde()
     {
         Windows.PonerValor(ArranqueSeguro, "UEFISecureBootEnabled", 1);
         Windows.PonerValor(Sac, "VerifiedAndReputablePolicyState", 1);
         Windows.PonerValor(Uac, "TypeOfAdminApprovalMode", 2);
+        Windows.PonerValor(Lsa, "RunAsPPL", 2);
+        _fuentes.Eventos.Add(("System", FuentesSeguridadSimuladas.Evento(12, "Microsoft-Windows-Wininit", DateTime.Now.AddMinutes(-5))));
+        Windows.PonerServicio("BITS", new EstadoServicio(TipoInicio.Manual, Retrasado: false, EnMarcha: true));
     }
 
     private void EnWindowsServer() => Windows.PonerValor(VersionDeWindows, "InstallationType", "Server", RegistryValueKind.String);
@@ -1069,7 +1109,7 @@ public sealed class PruebasSeguridad : PruebaSimulada, IDisposable
 /// Lo que la auditoría pregunta a Windows fuera del Registro, simulado. Por defecto, un equipo bien protegido: cada prueba
 /// cambia solo lo que mira.
 /// </summary>
-internal sealed class FuentesSeguridadSimuladas : IFuentesSeguridad
+internal sealed partial class FuentesSeguridadSimuladas : IFuentesSeguridad
 {
     public const string Firmante = "Editor de prueba";
 

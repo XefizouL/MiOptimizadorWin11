@@ -11,10 +11,6 @@ namespace MiOptimizadorWin11.Ventana.Modelos;
 /// </summary>
 public sealed class SeguridadPunto : Observable
 {
-    // Estos dos puntos llegan como una lista de líneas de texto: la primera explica y el resto es la lista.
-    private const string TituloPuertos = "Puertos abiertos";
-    private const string TituloInicio = "Programas de inicio";
-
     private readonly string? _enlace;
     private bool _abierto;
 
@@ -40,7 +36,8 @@ public sealed class SeguridadPunto : Observable
             _ => WpfUi.SymbolRegular.QuestionCircle24,
         };
 
-        bool esLista = (punto.Titulo == TituloPuertos || punto.Titulo == TituloInicio) && punto.Detalle.Count > 1;
+        // Los puntos con lista llegan como líneas de texto: la primera explica y el resto es la lista.
+        bool esLista = punto.EsLista && punto.Detalle.Count > 1;
         var parrafos = new List<string>();
         var lista = new List<SeguridadLinea>();
         for (int i = 0; i < punto.Detalle.Count; i++)
@@ -90,7 +87,7 @@ public sealed class SeguridadPunto : Observable
 
     public bool HayParrafos => Parrafos.Count > 0;
 
-    /// <summary>Los puertos abiertos o los programas de inicio, uno por línea.</summary>
+    /// <summary>Lo encontrado (puertos abiertos, programas de inicio, exclusiones…), uno por línea.</summary>
     public IReadOnlyList<SeguridadLinea> Lista { get; }
 
     public bool HayLista => Lista.Count > 0;
@@ -147,7 +144,7 @@ public sealed class SeguridadPunto : Observable
     }
 }
 
-/// <summary>Una línea de una lista (un puerto abierto o un programa de inicio), con el color que le da la auditoría.</summary>
+/// <summary>Una línea de una lista (un puerto abierto, un programa de inicio…), con el color que le da la auditoría.</summary>
 public sealed class SeguridadLinea
 {
     internal SeguridadLinea(string texto, SeguridadColor color)
@@ -161,11 +158,13 @@ public sealed class SeguridadLinea
     public SeguridadColor Color { get; }
 
     /// <summary>
-    /// La auditoría marca así lo que hay que mirar: «RIESGO: …» y «REVISAR: …» en los programas de inicio, y «no es de
-    /// Windows» en los puertos. Lo demás va en gris (información).
+    /// La auditoría marca así cada línea: «RIESGO: …», «REVISAR: …» y «BIEN: …», y «no es de Windows» en los puertos.
+    /// Lo demás va en gris (información).
     /// </summary>
     internal static SeguridadLinea Desde(string texto)
     {
+        if (texto.StartsWith(InformeSeguridad.Etiqueta(Semaforo.Verde) + ":", StringComparison.Ordinal))
+            return new SeguridadLinea(texto, SeguridadColor.Verde);
         if (texto.StartsWith(InformeSeguridad.Etiqueta(Semaforo.Rojo) + ":", StringComparison.Ordinal))
             return new SeguridadLinea(texto, SeguridadColor.Rojo);
         if (texto.StartsWith(InformeSeguridad.Etiqueta(Semaforo.Amarillo) + ":", StringComparison.Ordinal)

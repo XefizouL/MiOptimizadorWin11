@@ -475,10 +475,17 @@
                         </StackPanel>
                     </WrapPanel>
 
+                    <TextBlock
+                        Margin="0,6,0,0"
+                        Style="{StaticResource DetalleDeTarjeta}"
+                        Text="{Binding TextoPerfilSeguridad, Mode=OneWay}"
+                        Visibility="{Binding HayPerfilSeguridad, Mode=OneWay, Converter={StaticResource VisibleSiVerdadero}}" />
+
                     <ui:Button
                         Margin="0,12,0,0"
                         Command="{Binding VerSeguridad, Mode=OneWay}"
-                        Content="Ver detalles" />
+                        Content="Ver detalles"
+                        ToolTip="Abre la página Seguridad: el informe entero y las 3 preguntas del perfil." />
                 </StackPanel>
             </Border>
         </UniformGrid>

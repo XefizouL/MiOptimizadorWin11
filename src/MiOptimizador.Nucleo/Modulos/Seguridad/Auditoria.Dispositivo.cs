@@ -18,7 +18,7 @@ internal static partial class Auditoria
 
     private static Veredicto IntegridadDeMemoria(Contexto contexto)
     {
-        AislamientoDelNucleo nucleo = contexto.Fuentes.LeerAislamientoDelNucleo();
+        AislamientoDelNucleo nucleo = contexto.Aislamiento;
         int? pedida = Dword(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled");
         var detalle = new List<string>
         {
@@ -46,7 +46,7 @@ internal static partial class Auditoria
 
     private static Veredicto ArranqueSeguro(Contexto contexto)
     {
-        int firmware = contexto.Fuentes.LeerTipoDeFirmware();
+        int firmware = contexto.Firmware;
         int? activado = Dword(@"SYSTEM\CurrentControlSet\Control\SecureBoot\State", "UEFISecureBootEnabled");
         var detalle = new List<string>
         {
@@ -87,7 +87,7 @@ internal static partial class Auditoria
 
     private static Veredicto ChipDeSeguridad(Contexto contexto)
     {
-        LecturaTpm tpm = contexto.Fuentes.LeerTpm();
+        LecturaTpm tpm = contexto.Tpm;
         const string QueEs = "El chip de seguridad (TPM) guarda las claves del cifrado del disco y de Windows Hello. " +
             "Windows 11 pide la versión 2.0.";
         string motivo = tpm.Codigo switch
@@ -124,6 +124,10 @@ internal static partial class Auditoria
         return cifrado switch
         {
             CifradoBitLocker.Activado => new Veredicto(Semaforo.Verde, "El disco de Windows está cifrado.", detalle, Clave),
+            CifradoBitLocker.Desactivado when contexto.Perfil.EsPortatil => new Veredicto(Semaforo.Rojo,
+                "El disco de este portátil no está cifrado: si lo pierdes o te lo roban, pueden leer todos tus archivos.", detalle,
+                "Es lo más importante en un portátil. Activa el cifrado en Configuración (en Windows Pro también desde «Administrar " +
+                "BitLocker» en el Panel de control). Antes, piensa dónde guardarás la «clave de recuperación»: fuera de este equipo."),
             CifradoBitLocker.Desactivado => new Veredicto(Semaforo.Amarillo,
                 "El disco de Windows no está cifrado: si te roban el equipo, pueden leer tus archivos.", detalle,
                 "Si tu equipo lo permite, activa el cifrado en Configuración (en Windows Pro también desde «Administrar BitLocker» " +

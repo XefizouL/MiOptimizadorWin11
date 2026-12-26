@@ -63,7 +63,7 @@ jobs:
         run: |
           $informe = [xml](Get-Content TestResults/pruebas.trx -Raw)
           $total = [int]$informe.TestRun.ResultSummary.Counters.total
-          $minimo = 331 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
+          $minimo = 526 # Súbelo al añadir pruebas: así, si al mover archivos se queda alguna fuera, se nota.
           if ($total -lt $minimo) { throw "Se han pasado $total pruebas y deberían ser al menos $minimo" }
           Write-Host "Pruebas pasadas: $total"
 

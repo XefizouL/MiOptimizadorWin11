@@ -7,7 +7,7 @@ namespace MiOptimizadorWin11.Modulos;
 /// Funciones de Windows que usa la auditoría de seguridad. Todas leen; ninguna cambia nada. Las DLL se cargan solo desde
 /// System32 por el [assembly: DefaultDllImportSearchPaths] de Nativo.cs. Medidas de las estructuras comprobadas en x64.
 /// </summary>
-internal static class NativoSeguridad
+internal static partial class NativoSeguridad
 {
     // ---------- Chip de seguridad TPM (tbs.dll) ----------
 

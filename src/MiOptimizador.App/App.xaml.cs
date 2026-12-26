@@ -58,8 +58,9 @@ public partial class App : Application
 
         try
         {
-            // El tema va antes que la ventana, para que se abra ya con sus colores.
-            Tema.Aplicar(EnAutoprueba ? ModoTema.Oscuro : ModoTema.Sistema);
+            // El tema va antes que la ventana, para que se abra ya con sus colores: el que eligió la persona la última vez.
+            // La autoprueba usa siempre el oscuro y no lee ni guarda preferencias.
+            Tema.Aplicar(EnAutoprueba ? ModoTema.Oscuro : Tema.Guardado());
             var principal = new VentanaPrincipal();
             if (EnAutoprueba)
             {
