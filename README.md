@@ -22,8 +22,10 @@ Es gratis y de código abierto, con [licencia MIT](LICENSE).
 
 Ocupa unos 130 MB porque lleva dentro todo lo que necesita para funcionar.
 
-`MiOptimizadorWin11-CLI.exe` es el mismo programa sin ventana: el menú de texto de las versiones 1.x y las órdenes para
-scripts (mira [Sin ventana](#sin-ventana)). Para usar la ventana no hace falta.
+En **Assets** solo hay dos archivos del programa: `MiOptimizadorWin11.exe` y su huella, `MiOptimizadorWin11.exe.sha256`
+(mira [Comprobar la descarga](#comprobar-la-descarga)). Los dos de **Source code** los añade GitHub a todas las versiones:
+son el código, y no hacen falta para usarlo. La versión sin ventana, para scripts, no está ahí: mira
+[Sin ventana](#sin-ventana).
 
 ### Comprobar la descarga
 
@@ -35,8 +37,7 @@ donde estén los dos, haz clic derecho en un hueco, elige **Abrir en Terminal** 
 (Get-FileHash .\MiOptimizadorWin11.exe).Hash -eq (Get-Content .\MiOptimizadorWin11.exe.sha256).Split(' ')[0]
 ```
 
-Si responde `True`, es el mismo archivo. Si responde `False`, no lo abras: bórralo y descárgalo otra vez. Para comprobar la
-versión sin ventana, cambia `MiOptimizadorWin11` por `MiOptimizadorWin11-CLI` en los dos sitios.
+Si responde `True`, es el mismo archivo. Si responde `False`, no lo abras: bórralo y descárgalo otra vez.
 
 ### Si Windows avisa o lo bloquea
 
@@ -75,6 +76,13 @@ Antes de cambiar nada, el programa crea un punto de restauración de Windows y g
 `C:\ProgramData\MiOptimizadorWin11\backup_original.json`. Da igual que muevas o borres el `.exe`: descárgalo otra vez,
 pulsa **Revertir todo** en **Medir y revisar** y todo vuelve a su sitio. Si solo te molesta un ajuste, pulsa su botón
 **Deshacer**.
+
+Si Windows no deja crear el punto de restauración, el programa mira por qué, sin cambiar nada, y te lo dice: la
+Protección del sistema apagada en el disco donde está instalado Windows (da igual en qué disco tengas el programa), un
+servicio que hace falta deshabilitado (Instantáneas de volumen, el proveedor de instantáneas o el sistema de eventos COM+)
+o una directiva que lo impide. Te deja abrir la ventana de Windows que lo arregla, volver a intentarlo o seguir solo con la
+copia de `backup_original.json`, que sirve para **Revertir todo** pero no sustituye a un punto de restauración. Solo
+enciende la Protección del sistema si se lo pides; los servicios y las directivas no los toca.
 
 La ventana y la versión sin ventana usan esa misma copia: lo que hagas con una lo puedes deshacer con la otra. Solo puede
 estar abierta una de las dos a la vez. La 2.0 entiende también la copia que guardaron las versiones 1.x, así que puedes
@@ -201,7 +209,15 @@ como `%USERPROFILE%`. Nunca lleva contraseñas: de la que Windows puede guardar 
 
 ## Sin ventana
 
-`MiOptimizadorWin11-CLI.exe` es el mismo programa con el menú de texto de las versiones 1.x:
+`MiOptimizadorWin11-CLI.exe` es el mismo programa con el menú de texto de las versiones 1.x y con órdenes para scripts. No
+está en la página de descargas, que solo lleva la ventana, pero GitHub la compila y la prueba con cada cambio, igual que la
+ventana. Para bajarla, entra con una cuenta de GitHub en la pestaña
+[Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions/workflows/build.yml), abre la última compilación de `main`
+que haya salido en verde y, abajo, en **Artifacts**, descarga `MiOptimizadorWin11-CLI`: es un `.zip` con el programa
+dentro. GitHub borra esos archivos a los 90 días; si ya no está, haz un *fork* del repositorio y GitHub Actions la compilará
+en el tuyo.
+
+Su menú:
 
 | Opción | Qué hace |
 | --- | --- |
@@ -245,8 +261,10 @@ una tarea programada, pon además la carpeta del programa en **Iniciar en** y ma
 altos**.
 
 `--aplicar-seguro` no pregunta nada, así que deja sin hacer todo lo que en el menú pide confirmación: quitar apps, borrar
-temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, el Sensor de almacenamiento. Si la Protección del
-sistema está apagada, la enciende para poder crear el punto de restauración; si aun así no lo consigue, no cambia nada.
+temporales, Recall, la IA local, las apps en segundo plano y, en Windows Home, el Sensor de almacenamiento. Si no puede
+crear el punto de restauración, dice por qué. Si lo único que falta es la Protección del sistema en el disco de Windows, la
+enciende y lo vuelve a intentar; si es otra cosa (un servicio deshabilitado o una directiva) o aun así no lo consigue, no
+cambia nada.
 
 Código de salida: `0` todo bien, `1` no se ha hecho, `2` opción desconocida, `3` hecho, pero algo no se ha podido cambiar,
 `4` `--revisar` ha encontrado cambios y siguen sin reponer. `--auditar` termina con `0` aunque encuentre riesgos: los
@@ -270,10 +288,11 @@ En cada compilación, GitHub pasa más de 500 pruebas automáticas, la mayoría 
 además la ventana en un Windows Server y recorre sus siete secciones con la simulación encendida, haciendo capturas.
 Después prueba los dos `.exe` terminados en un Windows 11 de verdad (con procesador ARM), en una máquina que se destruye al
 acabar. Recorre el menú, simula, aplica y revierte los dos perfiles y lo que no está en ellos, incluidos los dos valores de
-Multimedia. Comprueba desde fuera dos cosas: que el Registro, los servicios y las tareas quedan como estaban, y que
-Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen funcionando. Pasa también la revisión de seguridad
-y comprueba que no cambia nada: ni el Registro, ni los servicios, ni las tareas, ni WMI, ni los archivos que lee. Si algo
-falla, no se publica nada.
+Multimedia. También le quita lo que necesita el punto de restauración (un servicio y la Protección del sistema), para
+comprobar que dice por qué no puede crearlo y que no cambia nada. Comprueba desde fuera dos cosas: que el Registro, los
+servicios y las tareas quedan como estaban, y que Configuración, Microsoft Store, Windows Update y la Luz nocturna siguen
+funcionando. Pasa también la revisión de seguridad y comprueba que no cambia nada: ni el Registro, ni los servicios, ni
+las tareas, ni WMI, ni los archivos que lee. Si algo falla, no se publica nada.
 
 Puedes hacer esa misma prueba en tu propia máquina virtual con `tests/ProbarEnWindows11.ps1`; con `-Gui` prueba también la
 ventana.

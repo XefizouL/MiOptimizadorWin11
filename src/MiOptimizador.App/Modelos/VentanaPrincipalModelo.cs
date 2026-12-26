@@ -70,7 +70,7 @@ public sealed class VentanaPrincipalModelo : Observable
     {
         string? version = typeof(VentanaPrincipalModelo).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        if (string.IsNullOrWhiteSpace(version)) return "2.1.0";
+        if (string.IsNullOrWhiteSpace(version)) return "2.1.1";
         int mas = version.IndexOf('+');
         return mas > 0 ? version[..mas] : version;
     }

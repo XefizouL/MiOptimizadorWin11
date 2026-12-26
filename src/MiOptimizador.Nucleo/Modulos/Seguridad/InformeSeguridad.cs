@@ -218,7 +218,13 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
     /// %USERPROFILE%, las de otras cuentas [OTRA CUENTA], los identificadores de cuenta [SID], el nombre del equipo
     /// [EQUIPO], el de la cuenta [USUARIO] y los demás nombres apuntados al revisar, su marca.
     /// </summary>
-    internal static string QuitarDatosPersonales(string texto, IReadOnlyDictionary<string, string>? privados = null)
+    internal static string QuitarDatosPersonales(string texto, IReadOnlyDictionary<string, string>? privados = null) =>
+        QuitarDatosPersonales(texto, privados, NombreDelEquipo(), NombresDeCuenta());
+
+    /// <param name="equipo">El nombre del equipo, o null si no se sabe. Las pruebas ponen uno inventado.</param>
+    /// <param name="cuentas">Los nombres de la cuenta de la persona, del más largo al más corto.</param>
+    internal static string QuitarDatosPersonales(string texto, IReadOnlyDictionary<string, string>? privados, string? equipo,
+        IReadOnlyList<string> cuentas)
     {
         if (string.IsNullOrEmpty(texto)) return texto;
 
@@ -250,9 +256,55 @@ internal sealed record InformeSeguridad(DateTime Fecha, string Windows, IReadOnl
             foreach ((string nombre, string marca) in privados.OrderByDescending(par => par.Key.Length))
                 texto = CambiarPalabra(texto, nombre, marca, RegexOptions.IgnoreCase);
         }
-        if (NombreDelEquipo() is string equipo) texto = CambiarPalabra(texto, equipo, MarcaEquipo, RegexOptions.IgnoreCase);
-        foreach (string cuenta in NombresDeCuenta()) texto = CambiarPalabra(texto, cuenta, MarcaUsuario, RegexOptions.IgnoreCase);
+        if (equipo is not null) texto = CambiarPalabra(texto, equipo, MarcaEquipo, RegexOptions.IgnoreCase);
+        foreach (string cuenta in cuentas) texto = CambiarPalabra(texto, cuenta, MarcaUsuario, RegexOptions.IgnoreCase);
+
+        // 6. Los nombres de una o dos letras no se cambian como palabras sueltas: una cuenta «De» taparía cada «de» del
+        //    texto. Sí se cambian detrás del equipo o de un dominio, como en EQUIPO\VM, sin mirar mayúsculas y minúsculas.
+        return CambiarCuentasCortas(texto, privados, equipo, cuentas);
+    }
+
+    /// <summary>
+    /// Las cuentas de una o dos letras que van detrás de una barra, como en [EQUIPO]\VM: el paso 5 no las cambia porque
+    /// son cortas. Si el equipo o un dominio también son cortos (PC\VM), se cambian ahí, delante de la barra, aunque la
+    /// cuenta sea larga; pero no dentro de una ruta (D:\Juegos\PC\…), donde lo que va antes de la barra es una carpeta.
+    /// </summary>
+    private static string CambiarCuentasCortas(string texto, IReadOnlyDictionary<string, string>? privados, string? equipo,
+        IReadOnlyList<string> cuentas)
+    {
+        var delante = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (equipo is { Length: > 0 and < 3 }) delante.TryAdd(equipo, MarcaEquipo);
+        var cortas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string nombre, string marca) in privados ?? new Dictionary<string, string>())
+        {
+            if (nombre.Length is 0 or >= 3) continue;
+            if (marca is Auditoria.MarcaDominio or MarcaEquipo) delante.TryAdd(nombre, marca);
+            else cortas.TryAdd(nombre, marca);
+        }
+        foreach (string cuenta in cuentas)
+        {
+            if (cuenta.Length is > 0 and < 3) cortas.TryAdd(cuenta, MarcaUsuario);
+        }
+        if (cortas.Count == 0 && delante.Count == 0) return texto;
+
+        const RegexOptions Opciones = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        const string FueraDeRuta = @"(?<![\p{L}\p{N}_\-\\/:.])";
+        string antesDeLaBarra = Regex.Escape(MarcaEquipo) + "|" + Regex.Escape(Auditoria.MarcaDominio) +
+            (delante.Count > 0 ? "|" + FueraDeRuta + "(?:" + Alternativas(delante.Keys) + ")" : "");
+        if (cortas.Count > 0)
+        {
+            texto = Regex.Replace(texto, $@"(?<=(?:{antesDeLaBarra})\\)(?:{Alternativas(cortas.Keys)})(?![\p{{L}}\p{{N}}_\-])",
+                encontrado => cortas[encontrado.Value], Opciones);
+        }
+        if (delante.Count > 0)
+        {
+            texto = Regex.Replace(texto, $@"{FueraDeRuta}(?:{Alternativas(delante.Keys)})(?=\\[\p{{L}}\p{{N}}\[])",
+                encontrado => delante[encontrado.Value], Opciones);
+        }
         return texto;
+
+        static string Alternativas(IEnumerable<string> nombres) =>
+            string.Join('|', nombres.OrderByDescending(nombre => nombre.Length).Select(Regex.Escape));
     }
 
     private static readonly Regex Correos = new(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}",

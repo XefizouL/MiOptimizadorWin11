@@ -2,11 +2,26 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MiOptimizadorWin11.Nucleo;
 
+/// <summary>Por qué ha fallado algo, con las palabras de Windows: el mensaje entero, en una sola línea, y su código.</summary>
+/// <param name="Codigo">El nombre del error, como ServiceDisabled, o null si Windows no lo da.</param>
+internal sealed record FalloDeWindows(string Mensaje, string? Codigo)
+{
+    /// <summary>Para el registro de actividad: «mensaje (código: X)».</summary>
+    public override string ToString() => Codigo is null ? Mensaje : $"{Mensaje} (código: {Codigo})";
+}
+
 internal sealed record ResultadoProceso(int Codigo, string Salida, string Errores)
 {
+    /// <summary>
+    /// Delante de la línea con la que las órdenes de PowerShell de este programa explican un fallo:
+    /// «MOTIVO|código|mensaje», con el mensaje entero en una sola línea.
+    /// </summary>
+    public const string Marca = "MOTIVO|";
+
     public bool Correcto => Codigo == 0;
 
     public string[] Lineas =>
@@ -23,6 +38,47 @@ internal sealed record ResultadoProceso(int Codigo, string Salida, string Errore
             return primeraLinea.Length > 200 ? primeraLinea[..200] + "..." : primeraLinea;
         }
     }
+
+    /// <summary>
+    /// Por qué falló, entero y sin recortar, para cuando hace falta el mensaje completo de Windows. Si las órdenes lo han
+    /// explicado con <see cref="Marca"/>, se usa eso. Si no, se juntan las líneas del error de PowerShell, que parte los
+    /// mensajes largos en varias, hasta la que dice dónde falló («En línea: 1…», en el idioma de Windows); el código sale
+    /// de su FullyQualifiedErrorId.
+    /// </summary>
+    public FalloDeWindows Fallo()
+    {
+        string sinExplicacion = $"ha terminado con el código {Codigo}, sin decir por qué";
+        string? marcada = Partir(Salida + "\n" + Errores).FirstOrDefault(linea => linea.StartsWith(Marca, StringComparison.Ordinal));
+        if (marcada is not null)
+        {
+            string[] partes = marcada[Marca.Length..].Split('|', 2);
+            string codigo = partes[0].Trim();
+            string mensaje = partes.Length > 1 ? Juntar(partes[1]) : "";
+            return new FalloDeWindows(mensaje.Length > 0 ? mensaje : sinExplicacion, codigo.Length > 0 ? codigo : null);
+        }
+
+        string[] lineas = Partir(Errores.Trim().Length > 0 ? Errores : Salida);
+        if (lineas.Length == 0) return new FalloDeWindows(sinExplicacion, null);
+        string? id = lineas.Select(linea => IdDelError.Match(linea)).FirstOrDefault(encontrado => encontrado.Success)?
+            .Groups["id"].Value;
+        // Detrás del mensaje, PowerShell pone una línea que dice dónde falló y varias que empiezan por «+».
+        int signos = Array.FindIndex(lineas, linea => linea.StartsWith('+'));
+        int fin = signos switch
+        {
+            > 1 => signos - 1,
+            1 => 1,
+            _ => lineas.Length,
+        };
+        return new FalloDeWindows(Juntar(string.Join(' ', lineas[..fin])), id);
+    }
+
+    private static readonly Regex IdDelError =
+        new(@"FullyQualifiedErrorId\s*:\s*(?<id>[^,\s]+)", RegexOptions.CultureInvariant);
+
+    private static string[] Partir(string texto) =>
+        texto.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static string Juntar(string texto) => Regex.Replace(texto, @"\s+", " ").Trim();
 }
 
 /// <summary>Prepara las órdenes para las herramientas de Windows, siempre las de System32 y con un tiempo máximo.</summary>

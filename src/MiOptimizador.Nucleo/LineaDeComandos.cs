@@ -120,8 +120,9 @@ internal static class LineaDeComandos
         Consola.Parrafo("--revisar espera tu respuesta. Para usarla en un script sin que pregunte: " +
             "cmd /c \"MiOptimizadorWin11-CLI.exe --revisar < NUL\"");
         Consola.Parrafo("Ejemplo: MiOptimizadorWin11-CLI.exe --auditar --anonimo --guardar informe.md");
-        Consola.Parrafo("--aplicar-seguro crea antes un punto de restauración. Si la Protección del sistema está apagada, la " +
-            "enciende; si aun así no se puede crear, no cambia nada.");
+        Consola.Parrafo("--aplicar-seguro crea antes un punto de restauración. Si no puede, mira por qué sin cambiar nada y lo " +
+            "dice. Si lo único que falta es la Protección del sistema en el disco de Windows, la enciende; si es otra cosa (una " +
+            "directiva o un servicio deshabilitado) o aun así no se puede crear, no cambia nada.");
         Consola.Parrafo("Código de salida: 0 = todo bien, 1 = no se ha hecho, 2 = opción desconocida, 3 = hecho, pero algo no " +
             "se ha podido cambiar, 4 = --revisar ha encontrado cambios y siguen sin reponer.");
         Consola.Parrafo("Abre antes la consola como administrador. Si no, Windows pide permiso y lo muestra en otra ventana " +

@@ -4,7 +4,8 @@
     en un Windows 11 de usar y tirar.
 
 .DESCRIPTION
-    Recorre el menú, simula, pasa la auditoría de seguridad (que solo mira) y aplica y revierte el perfil Seguro. Después
+    Recorre el menú, simula, pasa la auditoría de seguridad (que solo mira), le quita un momento lo que necesita el punto de
+    restauración (el servicio swprv y la Protección del sistema) para ver qué dice, y aplica y revierte el perfil Seguro. Después
     prueba lo que no está en los perfiles: las apps de inicio, SysMain y Prefetch, la revisión, deshacer un solo ajuste, la
     medición, la Tienda, la limpieza profunda y los dos valores de Multimedia (O3 y O4). Al final aplica y revierte el perfil
     Gaming contestando que sí a todo, también a quitar apps y a borrar temporales. Tras cada paso mira cómo ha quedado
@@ -24,7 +25,7 @@
     cambiar nada.
 
     Todo queda escrito en resultado.log, junto a este archivo. Código de salida: 0 si todo ha ido bien, 1 si algo ha fallado.
-    Son hasta 78 comprobaciones, 80 con -Gui; con -Reiniciar, hasta 81 y 83. Algunas dependen del equipo (la protección
+    Son hasta 82 comprobaciones, 84 con -Gui; con -Reiniciar, hasta 85 y 87. Algunas dependen del equipo (la protección
     UCPD, la seguridad de Windows entre las apps de inicio, la Tienda, una actualización esperando a reiniciar...).
 #>
 param(
@@ -626,6 +627,83 @@ function Probar-LoDemas {
     Comprobar-Windows 'después de probar lo que no está en los perfiles'
 }
 
+# ---------- Sin lo que necesita el punto de restauración ----------
+# Desde la 2.1.1, si Windows no deja crear el punto, el programa mira por qué sin cambiar nada y lo dice. Aquí se le quita
+# de verdad lo que necesita, de uno en uno: el servicio swprv (Proveedor de instantáneas de software de Microsoft) y la
+# Protección del sistema. Lo que se toca se deja como estaba aunque algo falle (finally). La consola parte los párrafos
+# largos en varias líneas, así que el texto se mira con los espacios juntados.
+
+function Leer-DiscosProtegidos {
+    $valor = (Get-ItemProperty -LiteralPath 'Registry::HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SPP\Clients' -ErrorAction SilentlyContinue).'{09F7EDC5-294E-4180-AF6A-FB0E6A0E9513}'
+    if ($valor) { $valor -join ' | ' } else { '(no está)' }
+}
+
+# Con la Protección del sistema apagada, Windows puede negarse a dar la lista de puntos: entonces cuentan como 0.
+function Contar-Puntos { try { @(Leer-Puntos).Count } catch { 0 } }
+
+function Probar-SinPuntoDeRestauracion {
+    $disco = $env:SystemDrive # Como «C:». La Protección del sistema es la del disco donde está Windows.
+    Enable-ComputerRestore -Drive "$disco\" # Encendida, para que lo único que falte sea el servicio.
+    Write-Host "Discos con la Protección del sistema, según Windows: $(Leer-DiscosProtegidos)"
+
+    # Sin swprv. Si estaba en marcha, se para: deshabilitarlo no para lo que ya está funcionando.
+    $inicioDeSwprv = (Get-Service swprv).StartType
+    try {
+        Set-Service swprv -StartupType Disabled
+        Stop-Service swprv -Force -ErrorAction SilentlyContinue
+        try { (Get-Service swprv).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30)) } catch { }
+        $parado = "$((Get-Service swprv).Status)"
+        $antes = Leer-Windows
+        $puntosAntes = @(Leer-Puntos).Count
+        $salida = Usar-Programa '--aplicar-seguro'
+        $despues = Leer-Windows
+        $sigue = "$((Get-Service swprv).StartType)"
+    }
+    finally {
+        Set-Service swprv -StartupType $inicioDeSwprv
+    }
+    $texto = $salida.Texto -replace '\s+', ' '
+    $diferencias = @(Comparar-Fotos $antes $despues)
+    Comprobar-Que 'Sin el servicio swprv: no crea el punto, dice qué servicio es y cómo suele estar, y no sigue' (
+        $salida.Codigo -eq 1 -and $texto -match 'Proveedor de instantáneas de software de Microsoft» \(swprv\) está deshabilitado' -and
+        $texto -match 'normalmente está en «Manual»' -and $texto -notmatch 'Protección del sistema está apagada') (
+        "código $($salida.Codigo), swprv antes de empezar: $parado")
+    Comprobar-Que 'Sin el servicio swprv: no lo cambia ni cambia nada, ni crea respaldo ni punto de restauración' (
+        $sigue -eq 'Disabled' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
+        "swprv: $sigue" + $(if ($diferencias) { '; ' + (Explicar-Diferencias $diferencias $antes $despues) }))
+
+    # Sin la Protección del sistema, con el menú: ofrece encenderla y se contesta solo Intro (no seguir). Las S contestan
+    # que sí a las preguntas del perfil Seguro, que son menos de doce; las que sobren, el menú del punto no las conoce y
+    # vuelve a preguntar. El 0 lo recoge el «Pulsa Intro» del final, y después el menú se cierra al no haber más teclas.
+    try {
+        Disable-ComputerRestore -Drive "$disco\"
+        Write-Host "Discos con la Protección del sistema, con la del $disco apagada: $(Leer-DiscosProtegidos)"
+        $antes = Leer-Windows
+        $puntosAntes = Contar-Puntos
+        $salida = Usar-Programa -Teclas (@('1') + @('S') * 16 + @('', '0'))
+        $despues = Leer-Windows
+        $puntosDespues = Contar-Puntos
+    }
+    finally {
+        Enable-ComputerRestore -Drive "$disco\"
+    }
+    $texto = $salida.Texto -replace '\s+', ' '
+    $diferencias = @(Comparar-Fotos $antes $despues)
+    Comprobar-Que "Sin la Protección del sistema: dice que está apagada en el disco $disco, que da igual dónde esté el programa, y ofrece encenderla" (
+        $texto -match "La Protección del sistema está apagada en el disco $disco" -and $texto -match 'no hace falta moverlo' -and
+        $texto -match "\[E\] Encender la Protección del sistema en el disco $disco") $(if ($texto -notmatch 'apagada en el disco') { 'no dice que esté apagada' })
+    Comprobar-Que 'Sin la Protección del sistema: si no se elige nada, no cambia nada, ni crea respaldo ni punto de restauración' (
+        $texto -match 'Cancelado\. No se ha cambiado nada' -and $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and
+        $puntosDespues -eq $puntosAntes) (Explicar-Diferencias $diferencias $antes $despues)
+
+    # Si algo de lo de arriba ha fallado y se ha llegado a cambiar algo, se deshace aquí, para que lo que sigue empiece limpio.
+    if (Test-Path $respaldo) {
+        Write-Host 'Ha quedado un respaldo: lo revierto antes de seguir.' -ForegroundColor Yellow
+        Usar-Programa '--revertir' | Out-Null
+        Remove-Item -LiteralPath $respaldo -ErrorAction SilentlyContinue
+    }
+}
+
 # ---------- Multimedia (MMCSS): O3 y O4 ----------
 
 # Un DWORD tal como lo guarda Windows, sin signo: PowerShell lee 0xFFFFFFFF como el número -1, y aquí sale 4294967295.
@@ -821,6 +899,10 @@ else {
             $diferencias.Count -eq 0 -and -not (Test-Path $respaldo) -and @(Leer-Puntos).Count -eq $puntosAntes) (
             Explicar-Diferencias $diferencias $antesDeLaVentana $despues)
     }
+
+    # ---------- 2d. Sin lo que necesita el punto de restauración ----------
+
+    Probar-SinPuntoDeRestauracion
 
     # ---------- 3. Perfil Seguro ----------
 

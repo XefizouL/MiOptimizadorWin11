@@ -3,7 +3,7 @@
   <!-- Lo que comparten los cuatro proyectos. Lo que solo tiene sentido en un .exe va en su propio .csproj. -->
   <PropertyGroup>
     <!-- La versión de los dos .exe. La etiqueta vX.Y.Z tiene que coincidir con esto (lo comprueba build.yml). -->
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <Product>MiOptimizadorWin11</Product>
     <Copyright>Copyright (c) 2026 XefizouL</Copyright>
     <Nullable>enable</Nullable>
