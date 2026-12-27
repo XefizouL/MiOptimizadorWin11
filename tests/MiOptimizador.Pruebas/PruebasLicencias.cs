@@ -18,4 +18,18 @@ public sealed class PruebasLicencias
             StringComparison.Ordinal);
         Assert.DoesNotContain("No se han podido leer", texto, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Los_exe_llevan_dentro_la_licencia_del_programa()
+    {
+        string texto = Licencias.Texto;
+
+        // La licencia PolyForm Noncommercial pide que quien reparta el programa dé también sus términos, o su
+        // enlace, y las líneas «Required Notice:». Así van dentro de cada copia del .exe.
+        Assert.Contains("PolyForm Noncommercial 1.0.0", texto, StringComparison.Ordinal);
+        Assert.Contains("https://polyformproject.org/licenses/noncommercial/1.0.0", texto, StringComparison.Ordinal);
+        Assert.Contains("Required Notice: Copyright 2026 XefizouL (https://github.com/XefizouL/MiOptimizadorWin11)", texto,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("tiene [licencia MIT]", texto, StringComparison.Ordinal);
+    }
 }

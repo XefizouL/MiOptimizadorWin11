@@ -10,7 +10,8 @@ Antes de cambiar algo te enseña exactamente qué va a tocar en tu equipo, y no 
 Todos los ajustes que cambia se pueden deshacer, y lo que no tiene vuelta atrás (quitar apps o borrar archivos) te lo
 avisa antes.
 
-Es gratis y de código abierto, con [licencia MIT](LICENSE).
+Es gratis y su código está a la vista de todos, con [licencia PolyForm Noncommercial 1.0.0](LICENSE): puedes usarlo,
+cambiarlo y compartirlo, pero no venderlo ni usarlo con fines comerciales sin permiso ([más detalles](#licencia)).
 
 ## Descargar
 
@@ -272,13 +273,33 @@ explica en pantalla.
 
 La ventana no entiende estas órdenes: si se las pones, te dice que uses `MiOptimizadorWin11-CLI.exe`.
 
-## Código abierto
+## Licencia
 
-El programa tiene [licencia MIT](LICENSE): puedes usarlo, copiarlo, cambiarlo y compartirlo, siempre que conserves el aviso
-de la licencia. Se ofrece sin garantía. Lleva dentro piezas de otros, también con licencia MIT: la ventana usa
-[WPF-UI](https://github.com/lepoco/wpfui), y los dos programas, .NET de Microsoft. Sus avisos están en
-[LICENCIAS-DE-TERCEROS.md](LICENCIAS-DE-TERCEROS.md) y dentro del propio programa: botón **Licencias** en la ventana, u
-orden `--licencias`.
+Desde la versión 2.1.2, el programa tiene la licencia [PolyForm Noncommercial 1.0.0](LICENSE). Su código sigue siendo
+público y gratuito, pero ya no es «código abierto» en sentido estricto: es *source-available*, es decir, código a la vista
+de todos, con condiciones. En pocas palabras:
+
+- **Sí puedes**, gratis y sin pedir permiso, usarlo para fines no comerciales: en tu PC, para estudiar, por afición o para
+  probarlo. También puedes leer y cambiar el código, y compartirlo, cambiado o no. Pueden usarlo, además, colegios,
+  universidades, ONG y organismos públicos.
+- **No puedes**, sin permiso previo del autor, venderlo ni usarlo con fines comerciales: por ejemplo, cobrar por él,
+  meterlo en un producto o servicio de pago, usarlo en un negocio para optimizar equipos de clientes o usarlo en una
+  empresa para su negocio.
+- **Si lo compartes**, tiene que ir con la licencia, o con su enlace, y con esta línea:
+  `Required Notice: Copyright 2026 XefizouL (https://github.com/XefizouL/MiOptimizadorWin11)`
+- Se ofrece **sin garantía**, tal cual.
+
+Si quieres usarlo con fines comerciales, pide permiso al autor, [XefizouL](https://github.com/XefizouL), por ejemplo
+abriendo un *issue* en este repositorio. Este resumen solo ayuda a entenderla: lo que vale es el texto de la licencia, en
+inglés, que está en [LICENSE](LICENSE).
+
+**Las versiones anteriores conservan su licencia.** De la `v1.0.0` a la `v2.1.1` se publicaron con licencia MIT, y para
+ellas sigue valiendo: quien tenga una puede seguir usándola según la MIT. La licencia nueva vale para el código desde este
+cambio y para las versiones siguientes.
+
+**Las piezas de otros conservan su propia licencia**, la MIT: la ventana usa [WPF-UI](https://github.com/lepoco/wpfui), y
+los dos programas, .NET de Microsoft. Sus avisos están en [LICENCIAS-DE-TERCEROS.md](LICENCIAS-DE-TERCEROS.md) y dentro
+del propio programa: botón **Licencias** en la ventana, u orden `--licencias`.
 
 Los `.exe` no los sube nadie a mano: los compila y los publica GitHub Actions a partir de este mismo código, y cada
 compilación queda a la vista en la pestaña [Actions](https://github.com/XefizouL/MiOptimizadorWin11/actions). El programa no
