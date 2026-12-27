@@ -1,14 +1,24 @@
 # Licencias de las piezas de otros
 
-MiOptimizadorWin11 tiene [licencia MIT](LICENSE). Sus dos programas llevan dentro piezas hechas por otros, también con
-licencia MIT. Esa licencia pide que su aviso vaya en cada copia, así que este texto va también dentro de los `.exe`: en
-la ventana se abre con el botón **Licencias**, y en la versión sin ventana con `MiOptimizadorWin11-CLI.exe --licencias`.
+MiOptimizadorWin11 tiene la licencia PolyForm Noncommercial 1.0.0 ([LICENSE](LICENSE),
+https://polyformproject.org/licenses/noncommercial/1.0.0): se puede usar, cambiar y compartir gratis, pero no vender ni
+usar con fines comerciales sin permiso del autor. Las versiones de la 1.0.0 a la 2.1.1 se publicaron con licencia MIT y la
+conservan.
+
+Required Notice: Copyright 2026 XefizouL (https://github.com/XefizouL/MiOptimizadorWin11)
+
+Sus dos programas llevan dentro piezas hechas por otros, que conservan su propia licencia: la MIT. Esa licencia pide que
+su aviso vaya en cada copia, así que este texto va también dentro de los `.exe`: en la ventana se abre con el botón
+**Licencias**, y en la versión sin ventana con `MiOptimizadorWin11-CLI.exe --licencias`.
 
 | Pieza | Para qué sirve | Dónde va | Licencia |
 | --- | --- | --- | --- |
 | WPF-UI 4.3.0 y WPF-UI.Abstractions 4.3.0 | El aspecto de Windows 11 de la ventana | `MiOptimizadorWin11.exe` | MIT |
 | .NET 10, con WPF | Lo que necesita el programa para funcionar sin instalar nada | Los dos | MIT |
-| System.Management 10.0 | Leer el estado de seguridad del equipo (WMI) | Los dos | MIT |
+| System.Management 10.0, con System.CodeDom 10.0 | Leer el estado de seguridad del equipo (WMI) | Los dos | MIT |
+
+Las pruebas automáticas usan además xunit y xunit.runner.visualstudio (licencia Apache-2.0) y Microsoft.NET.Test.Sdk
+(MIT). No van dentro de los `.exe`.
 
 Los textos de las licencias van tal cual, en inglés, porque así los publican sus autores.
 
@@ -40,7 +50,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## .NET, WPF y System.Management
+## .NET, WPF, System.Management y System.CodeDom
 
 https://github.com/dotnet/runtime y https://github.com/dotnet/wpf
 
